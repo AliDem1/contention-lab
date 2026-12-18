@@ -70,7 +70,6 @@ npx tsx src/cli.ts script-race --racers 5 --fixture contracts/auction-box/plutus
 | `--system-start` | auto | Devnet genesis systemStart (ISO 8601) if auto-resolution fails |
 | `--racer-funding` | 50000000 | script-race: ADA per racer wallet (fees + collateral) |
 | `--fixture` | contracts/claim-box/plutus.json | script-race: Aiken blueprint path |
-
 | `--verdict` / `--gate-*` | off / 0,0,1 | machine-readable PASS/FAIL gate; exit 1 when the gate fails |
 | `--grace-ms` | 3000 | re-probe window that splits queued-but-slow from silently dropped |
 | `--fixture-kind` | claim-box | claim-box (mConStr0) or auction (mConStr1 bid action) |
@@ -91,18 +90,16 @@ npx tsx src/cli.ts script-race --racers 5 --fixture contracts/auction-box/plutus
 
 - **contention rate** = rejected / (accepted + rejected)
 - **winner** = accepted **and** included on-chain
-- **not-included** = accepted into the mempool but never appeared within the settle timeout (silently dropped, or still pending — indistinguishable without mempool access; phase 2 adds Ogmios local-tx-monitor)
+- **not-included** = accepted but absent at settle end AND still absent after the grace re-probe (silently dropped); a tx absent at settle end that lands during the grace window is reported as a **late inclusion** (queued-but-slow, counted as a winner)
 - **inclusion latency** ≈ time from submission to detection (approximate by design)
 
 ## Status
 
-**v0.4.0 — all six planned features verified end-to-end (runs #11–#45 lineage; latest main CI green):** PR-gated CI, verdict/gate mode, metrics tests, pattern comparison, mempool visibility (grace re-probe), auction-style fixture. See CHANGELOG.
-
-**v0.3.0 — verified end-to-end against a live Yaci DevKit 0.12.0 devnet in CI (Dec 2026, runs #11–#30; latest run 16/16 phases green).** Measured behavior: race and script-race modes each produce exactly one winner with losers classified by the node's own wording (`BadInputsUTxO` / `MempoolConflict`); inclusion latency ≈ 1 block; load-mode baseline ≈ 4.8 tx/s with zero contention; 19 unit-test regression cases gate every push. Full run ≈ 4–7 minutes. Numbers: [SPEC.md §8](SPEC.md); resolved verification checklist: [SPEC.md §5](SPEC.md); change history: [CHANGELOG.md](CHANGELOG.md).
+**v0.4.1 — verified end-to-end (runs #11–#49 lineage; latest main CI green):** PR-gated CI, verdict/gate mode, 41-case regression suite (metrics, patterns, late-inclusion), pattern comparison, mempool visibility (grace re-probe), auction-style fixture with on-chain action gating. Fresh-clone user pass verified every documented command. Numbers: [SPEC.md §8](SPEC.md); checklist: [SPEC.md §5](SPEC.md); history: [CHANGELOG.md](CHANGELOG.md).
 
 **Language-agnostic by design:** the ledger only sees compiled UPLC scripts, so `script-race` consumes any toolchain's output via a CIP-57 blueprint fixture. Aiken + OpShin verified live; Scalus is the documented stretch third (JVM/sbt CI cost); PluTS/Marlowe would use committed artifacts (toolchains too heavy for fast iteration).
 
-Phase 2 remaining (one feature at a time): pattern comparison (single vs fan-out vs batcher), mempool visibility (Ogmios local-tx-monitor), CI verdict mode, CIP-0183 fee-bump preview.
+Remaining roadmap: CIP-0183 fee-bump preview; value-carrying datums pending a non-Mesh submission path (SPEC §9 known limitations).
 
 ## License
 
