@@ -11,6 +11,7 @@ import { runScriptRace } from "./script-race.js";
 import { loadBlueprintClaimBox } from "./fixtures.js";
 import { summarize } from "./metrics.js";
 import { renderConsole, writeReports } from "./report.js";
+import { verdict, type GateThresholds } from "./verdict.js";
 
 const program = new Command();
 program
@@ -38,7 +39,13 @@ function addCommonOptions(cmd: Command): Command {
       "--racer-funding <lovelace>",
       "ADA funding per racer wallet in script-race mode (fees + collateral)",
       DEFAULT_CONFIG.racerFunding,
-    );
+    )
+    .option("--verdict", "print a machine-readable PASS/FAIL verdict; exit 1 when the gate fails")
+    .option("--gate-build-errors <n>", "verdict gate: max build errors", "0")
+    .option("--gate-not-included <n>", "verdict gate: max accepted-but-not-included", "0")
+    .option("--gate-winners-min <n>", "verdict gate: minimum winners", "1")
+    .option("--gate-contention-max <frac>", "verdict gate: max contention rate (optional)")
+    .option("--gate-latency-p95-max <ms>", "verdict gate: max inclusion latency p95 in ms (optional)");
 }
 
 function toConfig(o: Record<string, string | undefined>): LabConfig {
@@ -59,6 +66,16 @@ function toConfig(o: Record<string, string | undefined>): LabConfig {
     outDir: o.out ?? DEFAULT_CONFIG.outDir,
     fixturePath: o.fixture ?? DEFAULT_CONFIG.fixturePath,
     racerFunding: o.racerFunding ?? DEFAULT_CONFIG.racerFunding,
+  };
+}
+
+function verdictThresholds(o: Record<string, string | undefined>): GateThresholds {
+  return {
+    buildErrors: Number(o.gateBuildErrors ?? 0),
+    notIncluded: Number(o.gateNotIncluded ?? 0),
+    winnersMin: Number(o.gateWinnersMin ?? 1),
+    contentionMax: o.gateContentionMax !== undefined ? Number(o.gateContentionMax) : undefined,
+    latencyP95Max: o.gateLatencyP95Max !== undefined ? Number(o.gateLatencyP95Max) : undefined,
   };
 }
 
@@ -104,6 +121,7 @@ for (const mode of ["race", "load"] as const) {
     if (errors.length) fail(errors);
 
     const dev = await connectDevnet(cfg); // throws with a descriptive message
+    let verdictFail = false;
     for (let run = 1; run <= cfg.runs; run++) {
       console.log(`\n--- run ${run}/${cfg.runs} ---`);
       const exp = await runExperiment(mode, cfg, dev);
@@ -112,11 +130,16 @@ for (const mode of ["race", "load"] as const) {
       const paths = writeReports(exp, s, cfg.outDir);
       console.log(`\nreports: ${paths.jsonPath}`);
       console.log(`         ${paths.mdPath}`);
+      if (opts.verdict) {
+        const v = verdict(s, verdictThresholds(opts));
+        console.log(`VERDICT: ${v.pass ? "PASS" : "FAIL"}${v.reasons.length ? ` — ${v.reasons.join("; ")}` : ""}`);
+        if (!v.pass) verdictFail = true;
+      }
     }
     // Mesh's onTxConfirmed keeps a WebSocket open after the reports are
     // written; exit explicitly so the process doesn't hang on the live handle
     // (verified in CI run #10: steps idled until the timeout wall killed them).
-    process.exit(0);
+    process.exit(verdictFail ? 1 : 0);
   });
 }
 
@@ -135,6 +158,7 @@ addCommonOptions(
     console.log(`fixture: ${fixture.name} @ ${fixture.address}`);
 
     const dev = await connectDevnet(cfg);
+    let verdictFail = false;
     for (let run = 1; run <= cfg.runs; run++) {
       console.log(`\n--- run ${run}/${cfg.runs} ---`);
       const exp = await runScriptRace(cfg, dev, fixture);
@@ -143,9 +167,14 @@ addCommonOptions(
       const paths = writeReports(exp, s, cfg.outDir);
       console.log(`\nreports: ${paths.jsonPath}`);
       console.log(`         ${paths.mdPath}`);
+      if (opts.verdict) {
+        const v = verdict(s, verdictThresholds(opts));
+        console.log(`VERDICT: ${v.pass ? "PASS" : "FAIL"}${v.reasons.length ? ` — ${v.reasons.join("; ")}` : ""}`);
+        if (!v.pass) verdictFail = true;
+      }
     }
     // Same WS-hang guard as race/load.
-    process.exit(0);
+    process.exit(verdictFail ? 1 : 0);
   });
 
 program.parseAsync(process.argv).catch((e: unknown) => {
