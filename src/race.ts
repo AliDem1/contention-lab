@@ -56,7 +56,7 @@ export interface Attempt {
 }
 
 export interface Experiment {
-  mode: "race" | "load" | "script-race";
+  mode: "race" | "load" | "script-race" | "batch";
   startedAt: string;
   durationMs: number;
   /** Wall time of the measured phase (submit burst → settle end), excluding setup. */
