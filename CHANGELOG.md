@@ -3,6 +3,20 @@
 All notable changes to this project are documented here.
 Loosely follows Keep a Changelog; versions follow semver.
 
+## [0.4.0] - 2026-12-18
+
+### Added
+
+- Pattern comparison mode (`patterns`): single shared UTxO vs fan-out shards vs batched outputs, with table + JSON report.
+- Mempool visibility: grace re-probe distinguishes rejected-at-admission / queued-but-slow (`late` flag, `lateIncluded`) / silently dropped (`notIncluded`); `--grace-ms`.
+- Auction-style business-contract fixture (`contracts/auction-box`) + `--fixture-kind auction` + `loadBlueprintAuctionBox` (mConStr1 bid-redeemer convention), verified on-chain.
+- Verdict & gate mode (`--verdict`, `--gate-*`), metrics unit tests, pattern unit tests, late-inclusion unit tests; PR-triggered CI.
+
+### Known limitations
+
+- Mesh 2.x `Data` union has no Int/Bytes variants → value-carrying datums (e.g. auction min-bid) are not expressible through Mesh's typed API.
+- Action-gating inside the auction validator (accept only mConStr1) fails silently in the pinned Aiken build on Constr patterns (repro in the fixture comment); its UPLC is currently identical to the claim box. Contention measurement is unaffected.
+
 ## [0.3.0] - 2026-12-18
 
 Public release.
