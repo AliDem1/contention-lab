@@ -2,7 +2,7 @@
 
 UTxO contention & load testing for Cardano devnets.
 
-**Status: MVP + Phase 2 feature 1 (script-UTxO contention) verified end-to-end against a live Yaci DevKit 0.12.0 devnet in CI (runs #9–#18, 2026-12-18). Run #18: all 15 phases green — Aiken AND OpShin fixtures both race successfully (2 latest smart-contract languages proven).** See §8 for measured results and §5 for the resolved verification checklist.
+**Status: MVP + Phase 2 feature 1 (script-UTxO contention) verified end-to-end against a live Yaci DevKit 0.12.0 devnet in CI (runs #9–#20, 2026-12-18). Runs #19–#20: all 15 phases green with the improved rejection classifier (explicit `BadInputsUTxO` labels in CI; `MempoolConflict` for Yaci's CONFLICT rejections); dev docs shipped (AGENTS.md + examples/); local macOS dev loop proven.** See §8 for measured results and §5 for the resolved verification checklist.
 
 ## 1. Problem
 
@@ -54,9 +54,12 @@ submit       burst (Promise.all with per-tx error capture), optional jitter,
              record outcome + rejection reason per tx
 settle       parallel inclusion tracking (Mesh onTxConfirmed event + store
              /txs/{hash} polling) until included or settleTimeout
-classify     text patterns over rich error detail (message + code + cause chain)
-             + inference pass: rejected tx whose target was consumed by an
-             accepted+included winner → "BadInputsUTxO (inferred)"
+classify     text patterns over rich error detail (message + code + cause chain,
+             800-char cap keeps the node's reason visible): ledger patterns
+             (BadInputsUTxO et al.) → MempoolConflict (Yaci's "Mempool admission
+             failed (CONFLICT)" input-claim rejection) → MempoolCapacity →
+             opaque REJECTED → inference pass: rejected tx whose target was
+             consumed by an accepted+included winner → "BadInputsUTxO (inferred)"
 report       console table + JSON + Markdown; explicit process.exit (Mesh keeps
              a WS open after onTxConfirmed — verified CI run #10)
 ```
@@ -87,6 +90,8 @@ src/report.ts       console + JSON + Markdown rendering
 src/cli.ts          commander entry: check | race | load | script-race
 contracts/claim-box/  Aiken fixture project (aiken.toml + validators/claim_box.ak)
 contracts/claim-box-opshin/  OpShin fixture (claim_box.py + build.py → CIP-57 plutus.json)
+AGENTS.md            operating guide for agents + humans (invariants, verification model)
+examples/            runnable recipes: first run, scenarios, add-a-language
 ```
 
 ## 4. Verified facts (sources + live CI evidence)
@@ -111,6 +116,7 @@ contracts/claim-box-opshin/  OpShin fixture (claim_box.py + build.py → CIP-57 
 | `@meshsdk/core` **2.0.1** current (TxBuilder introduced in 2.0 — 1.x lacks the verified API); pinned `^2.0.1` | npm registry |
 | Faucet `addressTopup` succeeds at the node but answers before block inclusion; **parallel top-ups race on the faucet's own UTxO** → HTTP 500 "Topup failed" → serialize + retry | **live failure run #9; fix verified runs #10–#13** |
 | Mesh's `onTxConfirmed` keeps a WebSocket (event-loop handle) alive after the CLI finishes — explicit `process.exit(0)` required or the process idles until killed (180s/step in CI) | **live timing evidence run #10; fix verified runs #11–#13 (steps ~5s apart)** |
+| Yaci Store rejects contention losers with an explicit HTTP 400: "Failed to submit transaction: Mempool admission failed (CONFLICT): regular input is already claimed by <winner-tx>: <txin>#0" (local devnet). In CI the node's reason ("All inputs are spent…") sits ~char 500–800 into the error detail — an 800-char `errorDetail` cap keeps it visible, so CI labels losers explicitly `BadInputsUTxO` instead of relying on inference. Both labels are the node's own words; phrasing varies by environment/timing | **live repro Dec 2026 (local, macOS) + runs #19–#20 (CI: `rejections: BadInputsUTxO×4`)** |
 
 ## 5. Verification checklist
 
@@ -149,4 +155,4 @@ contracts/claim-box-opshin/  OpShin fixture (claim_box.py + build.py → CIP-57 
 | **script-race 5 racers / 1 claim box — Aiken** (runs #13–#18) | Aiken fixture compiled in CI (0 errors); accepted=1, rejected=4 all `BadInputsUTxO (inferred)`, contentionRate=80.0%, **buildErrors=0** (spend.plutus + auto-collateral + local Scalus evaluation worked first try); repeated across 5+ runs with different winners each time |
 | **script-race 5 racers / 1 claim box — OpShin** (run #18) | OpShin v0.28.0 fixture compiled in CI; box locked at the OpShin script address (`addr_test1wqj6…`); accepted=1 (racer 4, tx `5da6dc59…`, included, 1015ms), rejected=4 all `BadInputsUTxO (inferred)`, contentionRate=80.0%, buildErrors=0 — **second language proven end-to-end on-chain** |
 
-Run #18: **all fifteen CI phases green** (both toolchains installed+compiled, all four experiments correct). Run #12 confirmed the shared-helper refactor caused no regressions. Full run ≈ 6–7 minutes cold.
+Runs #19–#20: **all fifteen CI phases green** with the improved classifier — CI losers labeled explicitly `BadInputsUTxO` (node reason visible within the 800-char cap); the local macOS devnet shows `MempoolConflict` for the same phenomenon (node phrasing differs by environment; both labels are honest). Issue hygiene live: the workflow closes previous `ci-results` issues, so exactly one stays open. Full run ≈ 4–7 minutes.
