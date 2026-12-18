@@ -71,6 +71,7 @@ Fixture compilers (script-race only):
 8. Lovelace math is bigint end-to-end — never `Number` for ADA amounts.
 9. CIP-57 `compiledCode` = hex of a CBOR byte string wrapping the flat program; Mesh accepts pycardano's double-wrapped `to_cbor()` output.
 10. Rejection classification order: specific ledger patterns → `MempoolConflict` (Yaci's `Mempool admission failed (CONFLICT): regular input is already claimed by <tx>` — an input-claim race loss, NOT a capacity issue) → `MempoolCapacity` → opaque `[code: REJECTED]` → the inference pass relabels race losses `BadInputsUTxO (inferred: input consumed by winner)`.
+11. Faucet failures are wrapped with cause + reset command (`faucetFailureMessage`); long-lived devnets deplete the faucet pool — restart (`yaci-devkit up --overwrite`) to reset. Reproduced in a local soak, Dec 2026.
 
 ## Roadmap (one feature at a time; verify between each)
 
