@@ -92,6 +92,7 @@ contracts/claim-box/  Aiken fixture project (aiken.toml + validators/claim_box.a
 contracts/claim-box-opshin/  OpShin fixture (claim_box.py + build.py → CIP-57 plutus.json)
 AGENTS.md            operating guide for agents + humans (invariants, verification model)
 examples/            runnable recipes: first run, scenarios, add-a-language
+tests/               unit tests (node:test + tsx; npm test; CI 16th phase)
 ```
 
 ## 4. Verified facts (sources + live CI evidence)
@@ -155,4 +156,4 @@ examples/            runnable recipes: first run, scenarios, add-a-language
 | **script-race 5 racers / 1 claim box — Aiken** (runs #13–#18) | Aiken fixture compiled in CI (0 errors); accepted=1, rejected=4 all `BadInputsUTxO (inferred)`, contentionRate=80.0%, **buildErrors=0** (spend.plutus + auto-collateral + local Scalus evaluation worked first try); repeated across 5+ runs with different winners each time |
 | **script-race 5 racers / 1 claim box — OpShin** (run #18) | OpShin v0.28.0 fixture compiled in CI; box locked at the OpShin script address (`addr_test1wqj6…`); accepted=1 (racer 4, tx `5da6dc59…`, included, 1015ms), rejected=4 all `BadInputsUTxO (inferred)`, contentionRate=80.0%, buildErrors=0 — **second language proven end-to-end on-chain** |
 
-Runs #19–#20: **all fifteen CI phases green** with the improved classifier — CI losers labeled explicitly `BadInputsUTxO` (node reason visible within the 800-char cap); the local macOS devnet shows `MempoolConflict` for the same phenomenon (node phrasing differs by environment; both labels are honest). Issue hygiene live: the workflow closes previous `ci-results` issues, so exactly one stays open. Full run ≈ 4–7 minutes.
+Runs #19–#20: **all fifteen CI phases green** with the improved classifier — CI losers labeled explicitly `BadInputsUTxO` (node reason visible within the 800-char cap); the local macOS devnet shows `MempoolConflict` for the same phenomenon (node phrasing differs by environment; both labels are honest). Issue hygiene live: the workflow closes previous `ci-results` issues, so exactly one stays open. Full run ≈ 4–7 minutes. From run #21 the harness has a **16th phase**: the unit-test gate (`npm test`; regression cases on the classifier/inference paths, real captured payloads).
