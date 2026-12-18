@@ -8,7 +8,7 @@ import { DEFAULT_CONFIG, validateConfig, type LabConfig } from "./config.js";
 import { connectDevnet } from "./devnet.js";
 import { runExperiment } from "./race.js";
 import { runScriptRace } from "./script-race.js";
-import { loadAikenClaimBox } from "./fixtures.js";
+import { loadBlueprintClaimBox } from "./fixtures.js";
 import { summarize } from "./metrics.js";
 import { renderConsole, writeReports } from "./report.js";
 
@@ -131,7 +131,7 @@ addCommonOptions(
     const errors = validateConfig(cfg);
     if (errors.length) fail(errors);
 
-    const fixture = loadAikenClaimBox(cfg.fixturePath);
+    const fixture = loadBlueprintClaimBox(cfg.fixturePath);
     console.log(`fixture: ${fixture.name} @ ${fixture.address}`);
 
     const dev = await connectDevnet(cfg);

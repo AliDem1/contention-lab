@@ -6,8 +6,9 @@
  * emit Plutus scripts. A fixture = compiled script (CIP-57 blueprint or flat
  * hex) + the datum/redeemer conventions off-chain racers need.
  *
- * Phase 2 ships the Aiken claim-box loader; further loaders (PluTS blueprint,
- * raw flat-script hex) drop in beside it without touching the engine.
+ * Phase 2 ships blueprint loaders: Aiken (verified live, run #13) and OpShin;
+ * further toolchains (Scalus, PluTS, raw flat-script hex) drop in beside them
+ * without touching the engine, as long as they emit CIP-57 blueprints.
  */
 
 import { readFileSync } from "node:fs";
@@ -35,12 +36,13 @@ interface BlueprintValidator {
 }
 
 /**
- * Loads an Aiken CIP-57 blueprint (plutus.json) as a claim-box fixture:
+ * Loads a CIP-57 blueprint (plutus.json) as a claim-box fixture — works for
+ * any toolchain emitting CIP-57 (Aiken verified live; OpShin; Scalus planned):
  * parameterless script, datum-less boxes, empty-constructor redeemer.
  * The always-succeeding validator ignores datum and redeemer, so any
  * well-formed Data pair is accepted by the ledger.
  */
-export function loadAikenClaimBox(blueprintPath: string, networkId = 0): ScriptFixture {
+export function loadBlueprintClaimBox(blueprintPath: string, networkId = 0): ScriptFixture {
   const raw = JSON.parse(readFileSync(blueprintPath, "utf8")) as {
     validators?: BlueprintValidator[];
   };
