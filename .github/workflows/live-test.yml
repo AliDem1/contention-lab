@@ -12,7 +12,7 @@ permissions:
 jobs:
   e2e:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
@@ -25,21 +25,21 @@ jobs:
         continue-on-error: true
         run: |
           set -o pipefail
-          npm install --no-audit --no-fund 2>&1 | tail -20
+          timeout 300 npm install --no-audit --no-fund 2>&1 | tail -20
 
       - name: typecheck
         id: typecheck
         continue-on-error: true
         run: |
           set -o pipefail
-          npx tsc --noEmit 2>&1 | head -120
+          timeout 180 npx tsc --noEmit 2>&1 | head -120
 
       - name: install yaci-devkit
         id: yaci-install
         continue-on-error: true
         run: |
           set -o pipefail
-          npm install -g @bloxbean/yaci-devkit --no-audit --no-fund 2>&1 | tail -10
+          timeout 300 npm install -g @bloxbean/yaci-devkit --no-audit --no-fund 2>&1 | tail -10
 
       - name: configure yano-only node mode
         id: nodemode
@@ -47,7 +47,7 @@ jobs:
         run: |
           {
             echo "--- yaci-devkit up --help (for flag discovery) ---"
-            yaci-devkit up --help 2>&1 | head -50 || true
+            timeout 60 yaci-devkit up --help 2>&1 | head -50 || true
             echo "--- writing nodeMode=yano-only ---"
             for f in "$HOME/.yaci-cli/config/node.properties" "$HOME/.yaci-cli/node.properties" "$HOME/.yaci-devkit/config/node.properties"; do
               mkdir -p "$(dirname "$f")"
@@ -88,14 +88,14 @@ jobs:
         run: |
           ok=0
           out=""
-          for i in $(seq 1 36); do
-            out=$(npx tsx src/cli.ts check 2>&1) && { ok=1; break; }
+          for i in $(seq 1 6); do
+            out=$(timeout 90 npx tsx src/cli.ts check 2>&1) && { ok=1; break; }
             sleep 5
           done
           echo "$out" > /tmp/check.log
           cat /tmp/check.log
           if [ "$ok" != "1" ]; then
-            echo "CHECK FAILED after ~180s of retries"
+            echo "CHECK FAILED after 6 attempts (~90s each)"
             echo "--- yaci log tail ---"
             tail -40 /tmp/yaci.log
             exit 1
@@ -109,17 +109,17 @@ jobs:
             sleep 15
             echo "--- raw store probes (BF prefix discovery) ---"
             echo "[GET /api/v1/blocks/latest]"
-            curl -s -m 5 http://localhost:8080/api/v1/blocks/latest | head -c 300
+            timeout 10 curl -s http://localhost:8080/api/v1/blocks/latest | head -c 300
             echo ""
             echo "[GET /api/v1/blockfrost/blocks/latest]"
-            curl -s -m 5 http://localhost:8080/api/v1/blockfrost/blocks/latest | head -c 300
+            timeout 10 curl -s http://localhost:8080/api/v1/blockfrost/blocks/latest | head -c 300
             echo ""
             echo "--- admin chain-lag ---"
-            curl -s -m 5 http://localhost:10000/local-cluster/api/admin/devnet/chain-lag | head -c 300
+            timeout 10 curl -s http://localhost:10000/local-cluster/api/admin/devnet/chain-lag | head -c 300
             echo ""
             get_height() {
               for base in "http://localhost:8080/api/v1" "http://localhost:8080/api/v1/blockfrost"; do
-                h=$(curl -s -m 5 "$base/blocks/latest" 2>/dev/null | jq -r '.height // .number // empty' 2>/dev/null)
+                h=$(timeout 8 curl -s "$base/blocks/latest" 2>/dev/null | jq -r '.height // .number // empty' 2>/dev/null)
                 if [ -n "$h" ]; then
                   echo "$h"
                   return 0
@@ -145,7 +145,7 @@ jobs:
             done
             echo "store height samples:$samples"
             if [ "$advanced" != "1" ]; then
-              echo "STORE NOT ADVANCING within the 60s sampling window"
+              echo "STORE NOT ADVANCING within the sampling window"
               echo "--- yaci log tail ---"
               tail -40 /tmp/yaci.log
               exit 1
@@ -162,7 +162,7 @@ jobs:
         continue-on-error: true
         run: |
           set -o pipefail
-          npx tsx src/cli.ts race --racers 5 --settle-timeout 15000 2>&1 | tee /tmp/race5.log | tail -60
+          timeout 180 npx tsx src/cli.ts race --racers 5 --settle-timeout 15000 2>&1 | tee /tmp/race5.log | tail -60
 
       - name: load 5 racers
         id: load5
@@ -170,7 +170,7 @@ jobs:
         continue-on-error: true
         run: |
           set -o pipefail
-          npx tsx src/cli.ts load --racers 5 --settle-timeout 15000 2>&1 | tee /tmp/load5.log | tail -40
+          timeout 180 npx tsx src/cli.ts load --racers 5 --settle-timeout 15000 2>&1 | tee /tmp/load5.log | tail -40
 
       - name: race 6 racers / 2 targets with jitter
         id: race10
@@ -178,7 +178,7 @@ jobs:
         continue-on-error: true
         run: |
           set -o pipefail
-          npx tsx src/cli.ts race --racers 6 --targets 2 --jitter-ms 100 --settle-timeout 15000 2>&1 | tee /tmp/race10.log | tail -80
+          timeout 180 npx tsx src/cli.ts race --racers 6 --targets 2 --jitter-ms 100 --settle-timeout 15000 2>&1 | tee /tmp/race10.log | tail -80
 
       - name: publish results
         if: always()
@@ -244,10 +244,10 @@ jobs:
             tail -40 /tmp/yaci.log 2>/dev/null || echo "(no yaci log)"
             echo '```'
           } > ci-results.md
-          git config user.name "ci-live-test"
+          timeout 120 git config user.name "ci-live-test"
           git config user.email "ci@live-test.local"
           git add ci-results.md
           git commit -m "ci: live-test results run ${{ github.run_id }}"
-          git push -f origin HEAD:ci-results || echo "branch publish failed"
-          gh label create ci-results --color c5def5 --description "CI live-test results" 2>/dev/null || true
-          gh issue create --title "CI live-test run ${{ github.run_id }} (attempt ${{ github.run_number }})" --body-file ci-results.md --label ci-results || echo "issue publish failed"
+          timeout 120 git push -f origin HEAD:ci-results || echo "branch publish failed"
+          timeout 60 gh label create ci-results --color c5def5 --description "CI live-test results" 2>/dev/null || true
+          timeout 60 gh issue create --title "CI live-test run ${{ github.run_id }} (attempt ${{ github.run_number }})" --body-file ci-results.md --label ci-results || echo "issue publish failed"
