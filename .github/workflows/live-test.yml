@@ -50,7 +50,20 @@ jobs:
             ~/.m2
           key: ${{ runner.os }}-yaci-v1
 
-      - name: start devnet (with Yaci Store)
+      - name: configure yano-only node mode
+        id: nodemode
+        continue-on-error: true
+        run: |
+          echo "--- yaci-devkit up --help (for flag discovery) ---"
+          yaci-devkit up --help 2>&1 | head -50 || true
+          echo "--- writing nodeMode=yano-only ---"
+          for f in "$HOME/.yaci-cli/config/node.properties" "$HOME/.yaci-cli/node.properties" "$HOME/.yaci-devkit/config/node.properties"; do
+            mkdir -p "$(dirname "$f")"
+            printf 'nodeMode=yano-only\n' > "$f"
+            echo "wrote $f"
+          done
+
+      - name: start devnet (yano-only + Yaci Store)
         id: devnet
         continue-on-error: true
         run: |
@@ -58,7 +71,7 @@ jobs:
           up=0
           for i in $(seq 1 60); do
             if nc -z localhost 8080 && nc -z localhost 10000; then
-              echo "ports open after ~$((i * 5))s (readiness verified by cli check next)"
+              echo "ports open after ~$((i * 5))s"
               up=1
               break
             fi
@@ -88,26 +101,62 @@ jobs:
             exit 1
           fi
 
+      - name: verify store is indexing (height must advance)
+        id: storehealth
+        continue-on-error: true
+        run: |
+          get_height() {
+            for base in "http://localhost:8080/api/v1" "http://localhost:8080/api/v1/blockfrost"; do
+              h=$(curl -s -m 5 "$base/blocks/latest" 2>/dev/null | jq -r '.height // .number // empty' 2>/dev/null)
+              if [ -n "$h" ]; then
+                echo "$h"
+                return 0
+              fi
+            done
+            return 1
+          }
+          h1=$(get_height || true)
+          echo "store height sample 1: '${h1}'"
+          sleep 8
+          h2=$(get_height || true)
+          echo "store height sample 2: '${h2}'"
+          if [ -z "$h1" ] || [ -z "$h2" ]; then
+            echo "STORE UNHEALTHY: could not read latest block height (tried both BF prefixes)"
+            echo "--- yaci log tail ---"
+            tail -40 /tmp/yaci.log
+            exit 1
+          fi
+          if [ "$h2" -le "$h1" ]; then
+            echo "STORE STALLED: height stuck at $h1 while the chain produces ~1 block/s"
+            echo "--- yaci log tail ---"
+            tail -40 /tmp/yaci.log
+            exit 1
+          fi
+          echo "store indexing live: $h1 -> $h2"
+
       - name: race 5 racers / 1 target
         id: race5
+        if: steps.storehealth.outcome == 'success'
         continue-on-error: true
         run: |
           set -o pipefail
-          npx tsx src/cli.ts race --racers 5 --settle-timeout 15000 2>&1 | tail -60
+          npx tsx src/cli.ts race --racers 5 --settle-timeout 15000 2>&1 | tee /tmp/race5.log | tail -60
 
       - name: load 5 racers
         id: load5
+        if: steps.storehealth.outcome == 'success'
         continue-on-error: true
         run: |
           set -o pipefail
-          npx tsx src/cli.ts load --racers 5 --settle-timeout 15000 2>&1 | tail -40
+          npx tsx src/cli.ts load --racers 5 --settle-timeout 15000 2>&1 | tee /tmp/load5.log | tail -40
 
       - name: race 6 racers / 2 targets with jitter
         id: race10
+        if: steps.storehealth.outcome == 'success'
         continue-on-error: true
         run: |
           set -o pipefail
-          npx tsx src/cli.ts race --racers 6 --targets 2 --jitter-ms 100 --settle-timeout 15000 2>&1 | tail -80
+          npx tsx src/cli.ts race --racers 6 --targets 2 --jitter-ms 100 --settle-timeout 15000 2>&1 | tee /tmp/race10.log | tail -80
 
       - name: publish results
         if: always()
@@ -128,9 +177,25 @@ jobs:
             echo "| yaci-devkit install | ${{ steps.yaci-install.outcome }} |"
             echo "| devnet start | ${{ steps.devnet.outcome }} |"
             echo "| cli check | ${{ steps.check.outcome }} |"
+            echo "| store health | ${{ steps.storehealth.outcome }} |"
             echo "| race 5/1 | ${{ steps.race5.outcome }} |"
             echo "| load 5 | ${{ steps.load5.outcome }} |"
             echo "| race 6/2 jitter | ${{ steps.race10.outcome }} |"
+            echo ""
+            echo "## race 5/1 output (tail)"
+            echo '```'
+            tail -40 /tmp/race5.log 2>/dev/null || echo "(no output)"
+            echo '```'
+            echo ""
+            echo "## load 5 output (tail)"
+            echo '```'
+            tail -25 /tmp/load5.log 2>/dev/null || echo "(no output)"
+            echo '```'
+            echo ""
+            echo "## race 6/2 jitter output (tail)"
+            echo '```'
+            tail -40 /tmp/race10.log 2>/dev/null || echo "(no output)"
+            echo '```'
             echo ""
             echo "## Generated reports"
             echo '```'
