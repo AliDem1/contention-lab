@@ -70,6 +70,7 @@ Reports are written to `reports/` as JSON + Markdown.
 - **Store URL prefix:** depending on the bundled Yaci Store version, Blockfrost-compatible paths live under `http://localhost:8080/api/v1` (default) or `http://localhost:8080/api/v1/blockfrost`. Tx lookups try both automatically; if `npm run check` fails with the default, retry with `--store-url http://localhost:8080/api/v1/blockfrost`.
 - **Fees:** some devnet genesis profiles use zero fees (`minFeeA/B = 0`). Contention mechanics are fee-independent, but `--fee-extra` experiments only mean something with non-zero fees — check your devnet's protocol parameters.
 - **Single-node expectation:** on one node, the first submission for a contested UTxO is admitted and the rest are rejected at submission (`BadInputsUTxO`) — "not-included" (silent drops) is mainly a multi-node/mainnet phenomenon. Both outcomes are measured and reported as-is.
+- **Faucet state on long-lived devnets:** the devnet faucet has a finite pool; after many experiments it starts refusing top-ups (HTTP 500 "Topup failed"). The tool fails fast with a message naming the cause and the reset command; restart the devnet (`yaci-devkit up --overwrite`) to reset the faucet. CI always starts from a fresh devnet, so this only affects long local sessions.
 
 ## Metrics glossary
 
