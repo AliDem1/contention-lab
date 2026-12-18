@@ -85,6 +85,8 @@ Reports are written to `reports/` as JSON + Markdown.
 
 ## Status
 
+**v0.4.0 — all six planned features verified end-to-end (runs #11–#45 lineage; latest main CI green):** PR-gated CI, verdict/gate mode, metrics tests, pattern comparison, mempool visibility (grace re-probe), auction-style fixture. See CHANGELOG.
+
 **v0.3.0 — verified end-to-end against a live Yaci DevKit 0.12.0 devnet in CI (Dec 2026, runs #11–#30; latest run 16/16 phases green).** Measured behavior: race and script-race modes each produce exactly one winner with losers classified by the node's own wording (`BadInputsUTxO` / `MempoolConflict`); inclusion latency ≈ 1 block; load-mode baseline ≈ 4.8 tx/s with zero contention; 19 unit-test regression cases gate every push. Full run ≈ 4–7 minutes. Numbers: [SPEC.md §8](SPEC.md); resolved verification checklist: [SPEC.md §5](SPEC.md); change history: [CHANGELOG.md](CHANGELOG.md).
 
 **Language-agnostic by design:** the ledger only sees compiled UPLC scripts, so `script-race` consumes any toolchain's output via a CIP-57 blueprint fixture. Aiken + OpShin verified live; Scalus is the documented stretch third (JVM/sbt CI cost); PluTS/Marlowe would use committed artifacts (toolchains too heavy for fast iteration).
