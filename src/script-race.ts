@@ -29,6 +29,7 @@ import {
 } from "./devnet.js";
 import { type ScriptFixture } from "./fixtures.js";
 import {
+  SETUP_EFFECT_TIMEOUT_MS,
   classifyError,
   errorDetail,
   inferRaceLosses,
@@ -88,7 +89,7 @@ export async function runScriptRace(
     fixture.address,
     boxValue,
     1,
-    cfg.settleTimeoutMs,
+    SETUP_EFFECT_TIMEOUT_MS,
   );
   const boxRef = utxoRef(boxUtxo);
 

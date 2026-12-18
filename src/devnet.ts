@@ -17,6 +17,13 @@ export function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+/** True when both strings parse to the same instant (ISO 8601 variants tolerated). */
+function sameInstant(a: string, b: string): boolean {
+  const ta = Date.parse(a);
+  const tb = Date.parse(b);
+  return !Number.isNaN(ta) && !Number.isNaN(tb) && ta === tb;
+}
+
 /**
  * Connects to a running Yaci devnet and resolves its clock.
  * Throws descriptive errors when the devnet is unreachable.
@@ -24,19 +31,25 @@ export function sleep(ms: number): Promise<void> {
 export async function connectDevnet(cfg: LabConfig): Promise<DevnetContext> {
   const provider = new YaciProvider(cfg.storeUrl, cfg.adminUrl);
 
+  // Suggestion for the Blockfrost-prefix variant, without double-appending
+  // the suffix when the caller already passed it (reproduced locally, Dec 2026).
+  const strippedStore = cfg.storeUrl.replace(/\/$/, "");
+  const prefixHint = /\/blockfrost$/.test(strippedStore)
+    ? strippedStore.slice(0, -"/blockfrost".length)
+    : `${strippedStore}/blockfrost`;
+
   // Health check — any read endpoint will do.
   try {
     await provider.fetchProtocolParameters();
   } catch (e) {
     throw new Error(
       `Cannot reach the Yaci Store API at ${cfg.storeUrl} — is the devnet running? (yaci-devkit up). ` +
-        `If your Yaci Store version uses the Blockfrost prefix, try --store-url ${cfg.storeUrl.replace(/\/$/, "")}/blockfrost. ` +
+        `If your Yaci Store version uses the Blockfrost prefix, try --store-url ${prefixHint}. ` +
         `Original error: ${e instanceof Error ? e.message : String(e)}`,
     );
   }
 
   let protocolMagic = 0;
-  let systemStart = cfg.systemStart;
 
   // getDevnetInfo: verified shape exposes protocolMagic (but NOT systemStart).
   try {
@@ -50,16 +63,28 @@ export async function connectDevnet(cfg: LabConfig): Promise<DevnetContext> {
 
   // systemStart: the shelley genesis is the authoritative source
   // (verified: getGenesisByEra("shelley").systemStart, ISO 8601).
-  if (!systemStart) {
-    try {
-      const genesis = await (provider as unknown as {
-        getGenesisByEra?: (era: string) => Promise<Record<string, unknown>>;
-      }).getGenesisByEra?.("shelley");
-      systemStart = genesis?.systemStart as string | undefined;
-    } catch {
-      // Fall through to the descriptive error below.
-    }
+  let resolved: string | undefined;
+  try {
+    const genesis = await (provider as unknown as {
+      getGenesisByEra?: (era: string) => Promise<Record<string, unknown>>;
+    }).getGenesisByEra?.("shelley");
+    resolved = genesis?.systemStart as string | undefined;
+  } catch {
+    // Fall through to the config-provided value / descriptive error below.
   }
+
+  // A user-provided --system-start that disagrees with the devnet genesis is a
+  // silent-garbage trap: TXs get a misleading validity window yet can still be
+  // accepted by the node (reproduced locally, Dec 2026). Refuse loudly.
+  if (cfg.systemStart && resolved && !sameInstant(cfg.systemStart, resolved)) {
+    throw new Error(
+      `--system-start (${cfg.systemStart}) does not match the devnet genesis (${resolved}). ` +
+        "The devnet genesis is authoritative; a wrong systemStart builds TXs with a misleading " +
+        "validity window. Omit --system-start to auto-resolve.",
+    );
+  }
+
+  const systemStart = cfg.systemStart ?? resolved;
 
   if (!systemStart) {
     throw new Error(
