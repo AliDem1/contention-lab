@@ -120,6 +120,29 @@ export async function topupAndWait(
   }
 }
 
+/**
+ * topupAndWait with retries: the devnet faucet spends its own UTxO, so
+ * concurrent top-ups can fail transiently ("Topup failed", HTTP 500).
+ */
+export async function topupWithRetry(
+  provider: YaciProvider,
+  address: string,
+  lovelace: bigint,
+  attempts = 3,
+): Promise<void> {
+  let lastError: unknown;
+  for (let i = 0; i < attempts; i++) {
+    try {
+      await topupAndWait(provider, address, lovelace);
+      return;
+    } catch (e) {
+      lastError = e;
+      await sleep(1500 * (i + 1));
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error(String(lastError));
+}
+
 /** Lovelace quantity of a Mesh UTxO (defensive about unit naming). */
 export function lovelaceOf(utxo: unknown): bigint {
   const u = utxo as { output?: { amount?: Array<{ unit: string; quantity: string }> } };

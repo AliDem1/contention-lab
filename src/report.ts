@@ -103,11 +103,12 @@ function toMarkdown(exp: Experiment, s: Summary): string {
   lines.push("");
   lines.push("## Attempts");
   lines.push("");
-  lines.push("| racer | target | outcome | reason | txHash | inclusion | latency ms | block | input ref |");
-  lines.push("|---|---|---|---|---|---|---|---|---|");
+  lines.push("| racer | target | outcome | reason | raw error | txHash | inclusion | latency ms | block | input ref |");
+  lines.push("|---|---|---|---|---|---|---|---|---|---|");
   for (const a of exp.attempts) {
+    const raw = (a.rawError ?? "").replace(/\|/g, "/").replace(/\s+/g, " ").slice(0, 120);
     lines.push(
-      `| ${a.racer} | ${a.target} | ${a.outcome} | ${a.reason ?? ""} | ${a.txHash ?? ""} | ${a.inclusion.status} | ${a.inclusion.latencyMs ?? ""} | ${a.inclusion.block ?? ""} | ${a.txRef ?? ""} |`,
+      `| ${a.racer} | ${a.target} | ${a.outcome} | ${a.reason ?? ""} | ${raw} | ${a.txHash ?? ""} | ${a.inclusion.status} | ${a.inclusion.latencyMs ?? ""} | ${a.inclusion.block ?? ""} | ${a.txRef ?? ""} |`,
     );
   }
   lines.push("");
