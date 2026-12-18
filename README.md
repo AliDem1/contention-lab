@@ -85,7 +85,7 @@ Reports are written to `reports/` as JSON + Markdown.
 
 ## Status
 
-**MVP + Phase 2 feature 1 verified end-to-end against a live Yaci DevKit 0.12.0 devnet in CI (Dec 2026, runs #11–#18).** Run #18: **all 15 phases green** — race, load, jitter, and script-race in **two smart-contract languages** (Aiken v1.1.24 and OpShin v0.28.0, both latest). Measured behavior: race and script-race modes each produce exactly one winner with losers classified `BadInputsUTxO`; inclusion latency ≈ 1 block; load-mode baseline ≈ 4.8 tx/s with zero contention. Full run ≈ 6–7 minutes cold. Numbers: [SPEC.md §8](SPEC.md); resolved verification checklist: [SPEC.md §5](SPEC.md).
+**v0.3.0 — verified end-to-end against a live Yaci DevKit 0.12.0 devnet in CI (Dec 2026, runs #11–#30; latest run 16/16 phases green).** Measured behavior: race and script-race modes each produce exactly one winner with losers classified by the node's own wording (`BadInputsUTxO` / `MempoolConflict`); inclusion latency ≈ 1 block; load-mode baseline ≈ 4.8 tx/s with zero contention; 19 unit-test regression cases gate every push. Full run ≈ 4–7 minutes. Numbers: [SPEC.md §8](SPEC.md); resolved verification checklist: [SPEC.md §5](SPEC.md); change history: [CHANGELOG.md](CHANGELOG.md).
 
 **Language-agnostic by design:** the ledger only sees compiled UPLC scripts, so `script-race` consumes any toolchain's output via a CIP-57 blueprint fixture. Aiken + OpShin verified live; Scalus is the documented stretch third (JVM/sbt CI cost); PluTS/Marlowe would use committed artifacts (toolchains too heavy for fast iteration).
 
