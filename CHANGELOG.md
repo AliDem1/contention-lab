@@ -3,6 +3,12 @@
 All notable changes to this project are documented here.
 Loosely follows Keep a Changelog; versions follow semver.
 
+## [0.4.1] - 2026-12-19
+
+### Fixed
+
+- Auction validator action-gating now compiles and is verified on-chain: `Data` is an opaque prelude type in this Aiken generation, so the bid action (mConStr1) is checked via the builtin `unconstr_index(redeemer) == 1` instead of pattern-matching Constr variants (which the compiler rejects; earlier silent exit-1 was the known non-TTY stdout issue). Verified: mConStr1 racers win (1/5); mConStr0 racers fail with SCRIPT_FAILURE before submission. The 0.4.0 "known limitation" note is superseded by this release.
+
 ## [0.4.0] - 2026-12-18
 
 ### Added
