@@ -1,14 +1,15 @@
 """Compile claim_box.py with OpShin and emit a CIP-57 blueprint (plutus.json).
 
-opshin 0.28's build() returns a pycardano PlutusV3Script (the older
-PlutusContract.blueprint API is gone — confirmed live in CI run #15), so this
-script constructs the blueprint directly. CIP-57 mandates compiledCode = hex
-of the CBOR-encoded flat script; that is the format Mesh.js consumes (proven
-with the Aiken blueprint, runs #13–#15). We introspect the compiled object,
-normalize the encoding, and log everything so CI issues stay self-diagnosing.
+opshin 0.28's build() returns a pycardano PlutusV3Script — no .blueprint
+attribute (confirmed live, CI run #15) and no obvious bytes attribute either
+(run #16 introspection: the object exposes CBOR serialization methods such as
+to_cbor()/to_cbor_hex()).
 
-Run inside the fixture directory with the opshin venv active (CI does this):
-    python build.py
+CIP-57 mandates compiledCode = hex of a CBOR byte string wrapping the flat
+program; that is the format Mesh.js consumes (proven with the Aiken blueprint,
+runs #13–#16). This script extracts the compiled bytes via pycardano's
+canonical accessors, normalizes them to the CIP-57 shape (unwrap CBOR tags,
+wrap flat programs), and logs everything so CI issues stay self-diagnosing.
 """
 
 import json
@@ -19,29 +20,59 @@ from opshin.builder import build
 
 script = build("claim_box.py")
 print("compiled object:", type(script))
-print("attributes:", [a for a in dir(script) if not a.startswith("_")])
+print("mro:", [c.__name__ for c in type(script).__mro__])
 
-# Locate the compiled program bytes under whichever attribute pycardano/opshin exposes.
+
+def cip57_compiled(raw: bytes) -> bytes:
+    """Normalize compiled script bytes to the CIP-57 compiledCode shape.
+
+    Target: a CBOR byte string wrapping the flat UPLC program (e.g.
+    '58ad0100003232...'). Accepts raw flat bytes, a CBOR byte string, or a
+    CBOR-tagged serialization; returns canonically wrapped bytes.
+    """
+    try:
+        obj = cbor2.loads(raw)
+    except Exception:
+        obj = None  # not valid CBOR -> raw flat program
+    if obj is not None:
+        while isinstance(obj, cbor2.CBORTag):
+            obj = obj.value
+        if isinstance(obj, (bytes, bytearray)):
+            return cbor2.dumps(bytes(obj))
+    return cbor2.dumps(raw)
+
+
 raw = None
-for attr in ("cbor", "program", "flat", "content", "script"):
-    value = getattr(script, attr, None)
-    if isinstance(value, (bytes, bytearray)):
-        raw = bytes(value)
-        print(f"using attribute .{attr}: {len(raw)} bytes, head={raw[:8].hex()}")
-        break
+source = None
+# Canonical pycardano accessors first (run #16 proved these exist).
+for name in ("to_cbor", "to_cbor_hex"):
+    fn = getattr(script, name, None)
+    if callable(fn):
+        try:
+            value = fn()
+            raw = bytes.fromhex(value) if isinstance(value, str) else bytes(value)
+            source = name
+            break
+        except Exception as e:
+            print(f"{name}() failed: {e}")
+# Fallbacks: bytes-like coercion of the object itself.
 if raw is None:
-    raise SystemExit("could not locate compiled script bytes on the opshin build result")
+    for coerce_name, coerce in (
+        ("bytes(script)", lambda: bytes(script)),
+        ("bytes.fromhex(str(script))", lambda: bytes.fromhex(str(script).strip())),
+    ):
+        try:
+            raw = coerce()
+            source = coerce_name
+            break
+        except Exception:
+            pass
+if raw is None:
+    raise SystemExit("could not extract compiled script bytes via any known accessor")
 
-# CIP-57 compiledCode = hex of a CBOR byte string wrapping the flat program.
-# Flat UPLC starts with a version byte (0x01-0x03); CBOR byte-string headers
-# are 0x40-0x5F — an unambiguous discriminator.
-first = raw[0]
-if 0x40 <= first <= 0x5F:
-    compiled = raw
-    print("input already CBOR-wrapped; using as-is")
-else:
-    compiled = cbor2.dumps(raw)
-    print("wrapped flat program in a CBOR byte string for CIP-57 compiledCode")
+print(f"source: {source} -> {len(raw)} bytes, head={raw[:12].hex()}")
+compiled = cip57_compiled(raw)
+print("CIP-57 compiledCode head:", compiled.hex()[:16], "len:", len(compiled))
 
 # Note: the optional CIP-57 "hash" field is intentionally omitted — the
 # contention-lab loader derives the script address via Mesh from compiledCode
@@ -64,4 +95,4 @@ blueprint = {
 }
 with open("plutus.json", "w") as f:
     json.dump(blueprint, f, indent=2)
-print("wrote plutus.json — compiledCode head:", compiled.hex()[:16], "len:", len(compiled))
+print("wrote plutus.json")
