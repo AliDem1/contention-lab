@@ -317,4 +317,8 @@ jobs:
           git commit -m "ci: live-test results run ${{ github.run_id }}"
           timeout 120 git push -f origin HEAD:ci-results || echo "branch publish failed"
           timeout 60 gh label create ci-results --color c5def5 --description "CI live-test results" 2>/dev/null || true
+          # Keep the open-issues list clean: close previous result issues before
+          # creating the new one (history stays browsable as closed issues;
+          # only the latest run remains open). Best-effort: never fail the run.
+          for n in $(timeout 60 gh issue list --label ci-results --state open --json number --jq '.[].number' 2>/dev/null); do timeout 30 gh issue close "$n" >/dev/null 2>&1 || true; done
           timeout 60 gh issue create --title "CI live-test run ${{ github.run_id }} (attempt ${{ github.run_number }})" --body-file ci-results.md --label ci-results || echo "issue publish failed"
