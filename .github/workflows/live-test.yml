@@ -39,7 +39,7 @@ jobs:
         continue-on-error: true
         run: |
           set -o pipefail
-          timeout 120 npm test 2>&1 | tail -40
+          timeout 120 npm test 2>&1 | tee /tmp/unittests.log | tail -40
 
       - name: install yaci-devkit
         id: yaci-install
