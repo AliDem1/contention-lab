@@ -8,7 +8,7 @@ import { DEFAULT_CONFIG, validateConfig, type LabConfig } from "./config.js";
 import { connectDevnet } from "./devnet.js";
 import { runExperiment } from "./race.js";
 import { runScriptRace } from "./script-race.js";
-import { loadBlueprintClaimBox } from "./fixtures.js";
+import { loadBlueprintAuctionBox, loadBlueprintClaimBox } from "./fixtures.js";
 import { summarize } from "./metrics.js";
 import { renderConsole, writeReports } from "./report.js";
 import { verdict, type GateThresholds } from "./verdict.js";
@@ -152,12 +152,16 @@ addCommonOptions(
     .description("Race N independent wallets to claim ONE script UTxO (claim-box fixture)"),
 )
   .option("--fixture <path>", "Aiken blueprint (plutus.json) path", DEFAULT_CONFIG.fixturePath)
+  .option("--fixture-kind <kind>", "claim-box (mConStr0) or auction (mConStr1 bid action)", "claim-box")
   .action(async (opts: Record<string, string | undefined>) => {
     const cfg = toConfig(opts);
     const errors = validateConfig(cfg);
     if (errors.length) fail(errors);
 
-    const fixture = loadBlueprintClaimBox(cfg.fixturePath);
+    const fixture =
+      opts.fixtureKind === "auction"
+        ? loadBlueprintAuctionBox(cfg.fixturePath)
+        : loadBlueprintClaimBox(cfg.fixturePath);
     console.log(`fixture: ${fixture.name} @ ${fixture.address}`);
 
     const dev = await connectDevnet(cfg);
