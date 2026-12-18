@@ -16,7 +16,7 @@ const program = new Command();
 program
   .name("contention-lab")
   .description("UTxO contention & load testing for Cardano devnets")
-  .version("0.1.0");
+  .version("0.2.0");
 
 function addCommonOptions(cmd: Command): Command {
   return cmd
