@@ -38,7 +38,7 @@ UTxO contention is the most-cited Cardano-specific pain point for dApp builders:
 |---|---|---|
 | `race` | Funder ("vault") wallet creates M target UTxOs. R racers are **clones of the funder's key** (separate MeshWallet instances, independent stale UTxO reads). All build+sign against the shared inputs behind a barrier, then submit in a burst (optional jitter). | Win rate per racer/target, BadInputsUTxO rate, silent-drop rate, latency, fairness |
 | `load` | R independent funded wallets, each spending **its own** UTxOs concurrently. | Contention-free throughput baseline, inclusion behavior under parallelism |
-| `script-race` | Funder locks one box at a **Plutus script address** (Aiken claim-box fixture, datum-less V3). R independent funded wallets each build `spend.plutus` claims against the SAME box — no key cloning (the redeemer is the witness); Mesh handles collateral + local Scalus evaluation. | Realistic DeFi contention: claim races, rejection taxonomy, latency, fairness |
+| `script-race` | Funder locks one box at a **Plutus script address** (claim-box fixture — Aiken by default, OpShin via `--fixture`; datum-less V3). R independent funded wallets each build `spend.plutus` claims against the SAME box — no key cloning (the redeemer is the witness); Mesh handles collateral + local Scalus evaluation. | Realistic DeFi contention: claim races, rejection taxonomy, latency, fairness |
 
 **Why key clones for `race`:** spending a vault UTxO requires the vault's witness. Cloning the funder mnemonic into R wallet instances keeps every racer's transaction *valid* while injecting the real-world race condition: independent builders reading stale chain state (the "double-clicked submit / concurrent backend build" race documented in the [Developer Portal](https://developers.cardano.org/docs/developers/curriculum/start-building/transaction-failures)). Each racer's payout goes to a unique receive-only **marker address**, so the winner of each contested UTxO is identifiable.
 
@@ -79,13 +79,14 @@ Faucet top-ups are **serialized with retries**: parallel `addressTopup` calls ra
 src/config.ts       options, defaults, validation (bigint-safe)
 src/devnet.ts       connect/health-check, systemStart resolution, topup+wait+retry, tx lookup, pollUntil
 src/wallets.ts      mnemonic gen, wallet clone, marker addresses
-src/fixtures.ts     language-agnostic script fixtures (Aiken blueprint loader; more toolchains drop in)
+src/fixtures.ts     language-agnostic script fixtures (generic CIP-57 blueprint loader; Aiken + OpShin verified)
 src/race.ts         key-clone race + load engine (setup → barrier → burst → settle → classify/infer)
 src/script-race.ts  script-UTxO claim-race engine (shares race.ts helpers)
 src/metrics.ts      pure aggregation functions
 src/report.ts       console + JSON + Markdown rendering
 src/cli.ts          commander entry: check | race | load | script-race
 contracts/claim-box/  Aiken fixture project (aiken.toml + validators/claim_box.ak)
+contracts/claim-box-opshin/  OpShin fixture (claim_box.py + build.py → CIP-57 plutus.json)
 ```
 
 ## 4. Verified facts (sources + live CI evidence)
@@ -120,7 +121,7 @@ contracts/claim-box/  Aiken fixture project (aiken.toml + validators/claim_box.a
 5. ~~addressTopup~~ **RESOLVED (live)**: faucet works but parallel calls race → serialized + retried (load 5/5 green since run #10).
 6. ~~UTxO field names~~ **RESOLVED (live)**: `input.txHash`/`input.index` correct — `txRef` renders properly in reports.
 7. ~~onTxConfirmed~~ **RESOLVED (live)**: fires and drives inclusion detection; sub-block latencies at block boundaries are real.
-8. **node/npm on the user's host**: still open — CI proves Linux; the user's macOS box needs `brew install node` (npm was missing).
+8. ~~node/npm on the user's host~~ **RESOLVED (Dec 18)**: node v22.19.0 + npm 11.6.2 installed on macOS; `npm install` (187 pkgs) + `tsc --noEmit` pass locally — local typecheck now matches CI.
 9. ~~Mesh 2.x typings~~ **RESOLVED (live)**: `tsc --noEmit` green on runs #9–#13 (incl. script-race.ts + fixtures.ts).
 10. **Devnet fees**: open — fee profile unverified; `--fee-extra` experiments need non-zero fees (check protocol params before running them).
 
