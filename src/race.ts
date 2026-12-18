@@ -85,16 +85,43 @@ interface PreparedRacer {
 /** Safety margin above min-UTxO for ADA-only outputs. */
 const MIN_MARKER_LOVELACE = 1_500_000n;
 
-function errorMessage(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
+/**
+ * Rich error description: message + Mesh code + cause chain + details.
+ * Mesh 2.x raises TxError where "the node's reason is in the error's message
+ * and cause" (meshjs.dev/apis/txbuilder/errors) — a REJECTED submit error
+ * carries the provider's error (with the ledger's reason) as `cause`.
+ */
+function errorDetail(e: unknown, depth = 0): string {
+  if (e instanceof Error) {
+    if (depth > 3) return "...";
+    const rec = e as Error & { code?: string; details?: unknown };
+    let s = rec.message;
+    if (typeof rec.code === "string" && rec.code) s += ` [code: ${rec.code}]`;
+    if (rec.cause !== undefined) s += ` | cause: ${errorDetail(rec.cause, depth + 1)}`;
+    if (rec.details !== undefined) {
+      try {
+        s += ` | details: ${JSON.stringify(rec.details).slice(0, 200)}`;
+      } catch {
+        // circular or non-serializable — skip
+      }
+    }
+    return s.slice(0, 500);
+  }
+  if (e === null || e === undefined) return String(e);
+  try {
+    return JSON.stringify(e).slice(0, 300);
+  } catch {
+    return String(e).slice(0, 300);
+  }
 }
 
 /**
  * Classifies a submission error into known ledger/mempool rejection names.
- * Regex-based on the error text — patterns validated against live Yaci payloads (run #9).
+ * Patterns run over the full error detail (message + code + cause chain);
+ * verified against live Yaci payloads (runs #9/#10).
  */
 export function classifyError(e: unknown): string {
-  const s = errorMessage(e);
+  const s = errorDetail(e);
   const patterns: Array<[RegExp, string]> = [
     [/bad\s*inputs?\s*utxo/i, "BadInputsUTxO"],
     // Yaci/node phrase spent-input rejections as: "All inputs are spent.
@@ -107,6 +134,9 @@ export function classifyError(e: unknown): string {
     [/collateral/i, "CollateralIssue"],
     [/script\s*failure|scriptfailure/i, "ScriptFailure"],
     [/mempool|congestion|capacity|too\s*many/i, "MempoolCapacity"],
+    // Mesh 2.x REJECTED: the ledger refused and the message carries no reason —
+    // the inference pass refines these from experiment data.
+    [/\[code:\s*rejected\]|ledger refused the transaction/i, "LedgerRejected"],
   ];
   for (const [re, name] of patterns) if (re.test(s)) return name;
   return "other";
@@ -223,7 +253,7 @@ export async function runExperiment(
           signMs: 0,
           submitMs: 0,
           outcome: "build-error",
-          rawError: errorMessage(e),
+          rawError: errorDetail(e),
           inclusion: { status: "n/a" },
         });
       }
@@ -265,7 +295,7 @@ export async function runExperiment(
           ...base,
           outcome: "rejected",
           reason: classifyError(r.error),
-          rawError: errorMessage(r.error),
+          rawError: errorDetail(r.error),
           inclusion: { status: "n/a" },
         };
       }
@@ -279,6 +309,28 @@ export async function runExperiment(
   );
 
   attempts.push(...settled);
+
+  // Infer race losses from our own experiment data: a rejected tx whose
+  // contested input was consumed by an accepted+included winner lost the
+  // race. Used when the provider hides the ledger's reason (Mesh REJECTED).
+  const wonRefs = new Set(
+    attempts
+      .filter((a) => a.outcome === "accepted" && a.inclusion.status === "included")
+      .map((a) => a.txRef)
+      .filter((r): r is string => Boolean(r) && r !== "-"),
+  );
+  for (const a of attempts) {
+    if (
+      a.outcome === "rejected" &&
+      (a.reason === "other" || a.reason === "LedgerRejected") &&
+      a.txRef !== undefined &&
+      a.txRef !== "-" &&
+      wonRefs.has(a.txRef)
+    ) {
+      a.reason = "BadInputsUTxO (inferred: input consumed by winner)";
+    }
+  }
+
   const submitWindowMs = Date.now() - burstStart;
 
   return {
