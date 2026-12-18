@@ -56,26 +56,37 @@ jobs:
         run: |
           nohup yaci-devkit up --enable-yaci-store --block-time 1 --slot-length 1 --epoch-length 500 > /tmp/yaci.log 2>&1 &
           up=0
-          for i in $(seq 1 120); do
+          for i in $(seq 1 60); do
             if nc -z localhost 8080 && nc -z localhost 10000; then
-              echo "Yaci Store (:8080) and admin (:10000) responding after ~$((i * 5))s"
+              echo "ports open after ~$((i * 5))s (readiness verified by cli check next)"
               up=1
               break
             fi
             sleep 5
           done
           if [ "$up" != "1" ]; then
-            echo "DEVNET FAILED TO START - last 80 log lines:"
+            echo "DEVNET PROCESS DID NOT OPEN PORTS - last 80 log lines:"
             tail -80 /tmp/yaci.log
             exit 1
           fi
 
-      - name: cli check
+      - name: cli check (retry until store is actually serving)
         id: check
         continue-on-error: true
         run: |
-          set -o pipefail
-          npx tsx src/cli.ts check 2>&1 | tail -30
+          ok=0
+          out=""
+          for i in $(seq 1 90); do
+            out=$(npx tsx src/cli.ts check 2>&1) && { ok=1; break; }
+            sleep 5
+          done
+          echo "$out"
+          if [ "$ok" != "1" ]; then
+            echo "CHECK FAILED after ~450s of retries"
+            echo "--- yaci log tail ---"
+            tail -40 /tmp/yaci.log
+            exit 1
+          fi
 
       - name: race 5 racers / 1 target
         id: race5
