@@ -34,6 +34,13 @@ jobs:
           set -o pipefail
           timeout 180 npx tsc --noEmit 2>&1 | head -120
 
+      - name: unit tests
+        id: unittests
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          timeout 120 npm test 2>&1 | tail -40
+
       - name: install yaci-devkit
         id: yaci-install
         continue-on-error: true
@@ -242,6 +249,7 @@ jobs:
             echo "|---|---|"
             echo "| npm install | ${{ steps.install.outcome }} |"
             echo "| typecheck | ${{ steps.typecheck.outcome }} |"
+            echo "| unit tests | ${{ steps.unittests.outcome }} |"
             echo "| yaci-devkit install | ${{ steps.yaci-install.outcome }} |"
             echo "| aiken install | ${{ steps.aiken-install.outcome }} |"
             echo "| aiken compile | ${{ steps.aiken.outcome }} |"
@@ -264,6 +272,11 @@ jobs:
             echo "## opshin compile log (tail)"
             echo '```'
             tail -30 /tmp/opshin-build.log 2>/dev/null || echo "(no output)"
+            echo '```'
+            echo ""
+            echo "## unit tests output (tail)"
+            echo '```'
+            tail -30 /tmp/unittests.log 2>/dev/null || echo "(no output)"
             echo '```'
             echo ""
             echo "## script-race output (tail)"
