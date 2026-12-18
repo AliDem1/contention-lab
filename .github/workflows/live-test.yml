@@ -41,13 +41,30 @@ jobs:
           set -o pipefail
           timeout 300 npm install -g @bloxbean/yaci-devkit --no-audit --no-fund 2>&1 | tail -10
 
+      - name: install aiken
+        id: aiken-install
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          timeout 180 npm install -g @aiken-lang/aiken@1.1.24 --no-audit --no-fund 2>&1 | tail -5
+          timeout 30 aiken --version 2>&1 | head -2 || true
+
+      - name: compile aiken fixture
+        id: aiken
+        continue-on-error: true
+        run: |
+          rc=0
+          (cd contracts/claim-box && timeout 300 aiken build > /tmp/aiken-build.log 2>&1) || rc=$?
+          tail -25 /tmp/aiken-build.log
+          echo "--- plutus.json head ---"
+          head -c 400 contracts/claim-box/plutus.json 2>/dev/null || echo "(plutus.json MISSING)"
+          exit $rc
+
       - name: configure yano-only node mode
         id: nodemode
         continue-on-error: true
         run: |
           {
-            echo "--- yaci-devkit up --help (for flag discovery) ---"
-            timeout 60 yaci-devkit up --help 2>&1 | head -50 || true
             echo "--- writing nodeMode=yano-only ---"
             for f in "$HOME/.yaci-cli/config/node.properties" "$HOME/.yaci-cli/node.properties" "$HOME/.yaci-devkit/config/node.properties"; do
               mkdir -p "$(dirname "$f")"
@@ -107,13 +124,6 @@ jobs:
         run: |
           {
             sleep 15
-            echo "--- raw store probes (BF prefix discovery) ---"
-            echo "[GET /api/v1/blocks/latest]"
-            timeout 10 curl -s http://localhost:8080/api/v1/blocks/latest | head -c 300
-            echo ""
-            echo "[GET /api/v1/blockfrost/blocks/latest]"
-            timeout 10 curl -s http://localhost:8080/api/v1/blockfrost/blocks/latest | head -c 300
-            echo ""
             echo "--- admin chain-lag ---"
             timeout 10 curl -s http://localhost:10000/local-cluster/api/admin/devnet/chain-lag | head -c 300
             echo ""
@@ -180,6 +190,14 @@ jobs:
           set -o pipefail
           timeout 180 npx tsx src/cli.ts race --racers 6 --targets 2 --jitter-ms 100 --settle-timeout 15000 2>&1 | tee /tmp/race10.log | tail -80
 
+      - name: script-race 5 racers / 1 claim box
+        id: scriptrace
+        if: steps.storehealth.outcome == 'success'
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          timeout 180 npx tsx src/cli.ts script-race --racers 5 --settle-timeout 15000 2>&1 | tee /tmp/scriptrace.log | tail -60
+
       - name: publish results
         if: always()
         env:
@@ -197,16 +215,24 @@ jobs:
             echo "| npm install | ${{ steps.install.outcome }} |"
             echo "| typecheck | ${{ steps.typecheck.outcome }} |"
             echo "| yaci-devkit install | ${{ steps.yaci-install.outcome }} |"
+            echo "| aiken install | ${{ steps.aiken-install.outcome }} |"
+            echo "| aiken compile | ${{ steps.aiken.outcome }} |"
             echo "| devnet start | ${{ steps.devnet.outcome }} |"
             echo "| cli check | ${{ steps.check.outcome }} |"
             echo "| store health | ${{ steps.storehealth.outcome }} |"
             echo "| race 5/1 | ${{ steps.race5.outcome }} |"
             echo "| load 5 | ${{ steps.load5.outcome }} |"
             echo "| race 6/2 jitter | ${{ steps.race10.outcome }} |"
+            echo "| script-race 5/1 | ${{ steps.scriptrace.outcome }} |"
             echo ""
-            echo "## node mode config + up --help (tail)"
+            echo "## aiken compile log (tail)"
             echo '```'
-            tail -30 /tmp/nodemode.log 2>/dev/null || echo "(no output)"
+            tail -30 /tmp/aiken-build.log 2>/dev/null || echo "(no output)"
+            echo '```'
+            echo ""
+            echo "## script-race output (tail)"
+            echo '```'
+            tail -40 /tmp/scriptrace.log 2>/dev/null || echo "(no output)"
             echo '```'
             echo ""
             echo "## cli check output"
@@ -244,7 +270,7 @@ jobs:
             tail -40 /tmp/yaci.log 2>/dev/null || echo "(no yaci log)"
             echo '```'
           } > ci-results.md
-          timeout 120 git config user.name "ci-live-test"
+          git config user.name "ci-live-test"
           git config user.email "ci@live-test.local"
           git add ci-results.md
           git commit -m "ci: live-test results run ${{ github.run_id }}"
