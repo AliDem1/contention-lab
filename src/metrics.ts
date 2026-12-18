@@ -20,6 +20,8 @@ export interface Summary {
   contentionRate: number;
   /** accepted AND included. */
   winners: number;
+  /** included only after a grace re-check past the settle window (queued-but-slow). */
+  lateIncluded: number;
   latencyMs: { p50: number; p95: number; max: number; n: number } | null;
   throughput: { acceptedPerSec: number; includedPerSec: number };
   durationMs: number;
@@ -71,6 +73,7 @@ export function summarize(exp: Experiment): Summary {
     rejectionBreakdown,
     contentionRate: contested > 0 ? rejected.length / contested : 0,
     winners: included.length,
+    lateIncluded: included.filter((a) => a.inclusion.late === true).length,
     latencyMs,
     throughput: {
       acceptedPerSec: accepted.length / seconds,
