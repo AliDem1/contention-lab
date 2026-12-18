@@ -2,7 +2,7 @@
 
 UTxO contention & load testing for Cardano devnets.
 
-**Status: MVP + Phase 2 feature 1 (script-UTxO contention) verified end-to-end against a live Yaci DevKit 0.12.0 devnet in CI (runs #9–#13, 2026-12-18, all phases green).** See §8 for measured results and §5 for the resolved verification checklist.
+**Status: MVP + Phase 2 feature 1 (script-UTxO contention) verified end-to-end against a live Yaci DevKit 0.12.0 devnet in CI (runs #9–#18, 2026-12-18). Run #18: all 15 phases green — Aiken AND OpShin fixtures both race successfully (2 latest smart-contract languages proven).** See §8 for measured results and §5 for the resolved verification checklist.
 
 ## 1. Problem
 
@@ -103,6 +103,7 @@ contracts/claim-box/  Aiken fixture project (aiken.toml + validators/claim_box.a
 | Mesh 2.x errors are `TxError` with `code` ("check the code, not the message"); `REJECTED` = ledger refused + provider does not find it; **the node's reason lives in `error.message`/`error.cause`** — but in practice the client-side REJECTED message carries no ledger reason within 250 chars, so classification uses cause-chain patterns + inference from experiment data | meshjs.dev/apis/txbuilder/errors + **live errors, runs #10–#13** |
 | Node/Yaci phrase spent-input rejections as *"All inputs are spent. Transaction has probably already been included"* (server-side log); classification maps it (and variants) to BadInputsUTxO | **yaci logs, run #9** |
 | Aiken v1.1.24 installs via npm (`@aiken-lang/aiken`); `aiken build` on the claim-box fixture compiles first-try (0 errors/warnings) with stdlib v3.0.0; blueprint at `plutus.json` | **live CI, run #13** |
+| OpShin v0.28.0 (PyPI, Sep 2026): `pip install opshin` in a venv; V3 validator = `def validator(_: ScriptContext) -> None` with `from opshin.prelude import *` (no-fail = validates); `build()` returns `pycardano.PlutusV3Script` (MRO: PlutusV3Script → PlutusScript → CBORSerializable → **bytes**) — no `.blueprint` attribute; bytes via `to_cbor()`; CIP-57 `compiledCode` = CBOR byte string wrapping the flat program, and Mesh accepts the double-wrapped `to_cbor()` output (verified on-chain: box locked at the OpShin script address, spend evaluated, race completed) | opshin.opshin.dev/opshin/builder.html + cips.cardano.org/cip/CIP-57 + **live runs #15–#18** |
 | Ogmios submission: JSON-RPC `submitTransaction`; local-tx-monitor mini-protocol shows locally submitted txs (phase 2 candidate) | ogmios.dev |
 | Rejection taxonomy: `BadInputsUTxO`, `OutsideValidityIntervalUTxO`, `ValueNotConservedUTxO`, `FeeTooSmallUTxO`; mempool capacity capped on 4 axes; nodes silently drop state-invalid txs on tip change | developers.cardano.org + cardano-blueprint |
 | CIP-0183 (conflict-based fee priority): **Proposed**, not adopted (Sep 2026) → devnet resolves conflicts FIFO; `--fee-extra` is an experiment, not expected to change outcomes today | cips.cardano.org |
@@ -125,25 +126,26 @@ contracts/claim-box/  Aiken fixture project (aiken.toml + validators/claim_box.a
 
 ## 6. Phase 2 (one feature at a time)
 
-1. ~~**Script-UTxO contention**~~ **DONE (run #13, all phases green)**: Aiken claim-box fixture compiles in CI (0 errors/warnings, Aiken v1.1.24); `script-race` measured 5 independent wallets racing one script box → exactly 1 winner, 4 losers classified `BadInputsUTxO (inferred)`, 0 build errors. Language-agnostic fixture architecture proven: the ledger only sees compiled Plutus scripts, so any toolchain (Aiken, PluTS, OpShin, Scalus, Marlowe) plugs in via blueprint/flat script + JSON datum/redeemer. Aiken first (most-used; v1.1.24 = current latest).
+1. ~~**Script-UTxO contention**~~ **DONE (runs #13–#18, all phases green)**: `script-race` measured 5 independent wallets racing one script box → exactly 1 winner, 4 losers classified `BadInputsUTxO (inferred)`, 0 build errors. **Two latest languages proven live: Aiken v1.1.24 (run #13) and OpShin v0.28.0 (run #18 — Python → Plutus V3, box locked at the OpShin script address, node-validated on-chain).** Language-agnostic fixture architecture confirmed: the ledger only sees compiled Plutus scripts, so any CIP-57-emitting toolchain plugs in via blueprint + JSON datum/redeemer. PluTS/Plinth (Haskell) and Marlowe toolchains are too heavy for the fast CI loop — Scalus (JVM/sbt, ~9% survey usage) is the documented stretch third.
 2. **Pattern comparison**: single shared UTxO vs fan-out (sharded state) vs batcher — quantitative before/after, referencing aiken-design-patterns + Fund 12 deliverables.
 3. **Mempool visibility**: Ogmios local-tx-monitor snapshots to distinguish "rejected at admission" vs "silently dropped" vs "queued".
 4. **CI verdict mode**: JSON verdicts + thresholds + GitHub Action for users' own repos (contention regression gate on every contract change).
 5. **CIP-0183 preview**: fee-bumping matrix once conflict-based mempool policy lands in a node release.
-6. **More language fixtures**: PluTS/OpShin/Scalus claim-box equivalents to demonstrate agnosticism end-to-end.
+6. ~~More language fixtures~~ **OpShin DONE (run #18)**; Scalus = stretch third (sbt/JVM CI cost); PluTS/Marlowe = future (committed-artifact pattern, toolchains too heavy for fast iteration).
 
 ## 7. Ecosystem positioning
 
 - **Complements, doesn't duplicate**: Yaci DevKit (we consume it), utxray/cardano-debug-mcp (diagnosis vs measurement), Fund 12 batcher (patterns vs testing), Fund 15 proposal (if funded, contribute rather than compete; our differentiators: TypeScript, zero-infra CLI, devnet-native burst racing).
 - Honest scope: single-node devnet ≠ mainnet topology (no gossip/peer divergence). The tool measures *ledger-level* contention mechanics, which are topology-independent; reports state this.
 
-## 8. Verified results (CI runs #11–#13, 2026-12-18, Yaci DevKit 0.12.0, yano-only, 1s blocks)
+## 8. Verified results (CI runs #11–#18, 2026-12-18, Yaci DevKit 0.12.0, yano-only, 1s blocks)
 
 | Experiment | Result |
 |---|---|
 | race 5 racers / 1 target | accepted=1, rejected=4 (all `BadInputsUTxO (inferred)`), winners=1, contentionRate=80.0%, inclusion latency ~1017ms, 1.0 tx/s |
 | load 5 wallets | accepted=5/5, contentionRate=0%, latency p50≈1022ms, 4.8 tx/s |
 | race 6 racers / 2 targets + 100ms jitter | accepted=2 (exactly one winner per target), rejected=4 (inferred BadInputsUTxO), latency ~1017ms, 1.8 tx/s |
-| **script-race 5 racers / 1 claim box** (run #13) | Aiken fixture compiled in CI (0 errors); accepted=1 (racer 2, tx `f6f703b7…`, included, 1016ms), rejected=4 all `BadInputsUTxO (inferred)`, contentionRate=80.0%, **buildErrors=0** (spend.plutus + auto-collateral + local Scalus evaluation all worked first try) |
+| **script-race 5 racers / 1 claim box — Aiken** (runs #13–#18) | Aiken fixture compiled in CI (0 errors); accepted=1, rejected=4 all `BadInputsUTxO (inferred)`, contentionRate=80.0%, **buildErrors=0** (spend.plutus + auto-collateral + local Scalus evaluation worked first try); repeated across 5+ runs with different winners each time |
+| **script-race 5 racers / 1 claim box — OpShin** (run #18) | OpShin v0.28.0 fixture compiled in CI; box locked at the OpShin script address (`addr_test1wqj6…`); accepted=1 (racer 4, tx `5da6dc59…`, included, 1015ms), rejected=4 all `BadInputsUTxO (inferred)`, contentionRate=80.0%, buildErrors=0 — **second language proven end-to-end on-chain** |
 
-Run #13: all twelve CI phases green (incl. aiken install/compile); run #12 confirmed the shared-helper refactor caused no regressions. Full run ≈ 5 minutes cold.
+Run #18: **all fifteen CI phases green** (both toolchains installed+compiled, all four experiments correct). Run #12 confirmed the shared-helper refactor caused no regressions. Full run ≈ 6–7 minutes cold.
