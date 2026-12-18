@@ -37,7 +37,8 @@ test("percentile: empty -> 0; single -> that value", () => {
 test("percentile: linear interpolation at p50/p95", () => {
   assert.equal(percentile([1, 2, 3, 4], 0.5), 2.5);
   // idx = 3 * 0.95 = 2.85 -> sorted[2] + (sorted[3]-sorted[2]) * 0.85
-  assert.equal(percentile([1, 2, 3, 4], 0.95), 3.85);
+  // float compare: 3 + 1*0.85 lands on 3.8499999999999996 in binary
+  assert.ok(Math.abs(percentile([1, 2, 3, 4], 0.95) - 3.85) < 1e-9);
 });
 
 test("percentile: sorts without mutating the input", () => {
@@ -80,7 +81,7 @@ test("summarize: counts, breakdown, contention rate over mixed outcomes", () => 
   assert.equal(s.included, 2);
   assert.equal(s.notIncluded, 1);
   assert.equal(s.winners, 2);
-  assert.equal(s.contentionRate, 3 / 5); // rejected / (accepted+rejected)
+  assert.equal(s.contentionRate, 0.5); // rejected/(accepted+rejected) = 3/6
   assert.deepEqual(s.rejectionBreakdown, { A: 2, B: 1 });
   assert.equal(s.latencyMs?.n, 2);
   assert.equal(s.latencyMs?.max, 200);
