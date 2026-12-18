@@ -56,7 +56,7 @@ export interface Attempt {
 }
 
 export interface Experiment {
-  mode: "race" | "load";
+  mode: "race" | "load" | "script-race";
   startedAt: string;
   durationMs: number;
   /** Wall time of the measured phase (submit burst → settle end), excluding setup. */
@@ -91,7 +91,7 @@ const MIN_MARKER_LOVELACE = 1_500_000n;
  * and cause" (meshjs.dev/apis/txbuilder/errors) — a REJECTED submit error
  * carries the provider's error (with the ledger's reason) as `cause`.
  */
-function errorDetail(e: unknown, depth = 0): string {
+export function errorDetail(e: unknown, depth = 0): string {
   if (e instanceof Error) {
     if (depth > 3) return "...";
     const rec = e as Error & { code?: string; details?: unknown };
@@ -309,27 +309,7 @@ export async function runExperiment(
   );
 
   attempts.push(...settled);
-
-  // Infer race losses from our own experiment data: a rejected tx whose
-  // contested input was consumed by an accepted+included winner lost the
-  // race. Used when the provider hides the ledger's reason (Mesh REJECTED).
-  const wonRefs = new Set(
-    attempts
-      .filter((a) => a.outcome === "accepted" && a.inclusion.status === "included")
-      .map((a) => a.txRef)
-      .filter((r): r is string => Boolean(r) && r !== "-"),
-  );
-  for (const a of attempts) {
-    if (
-      a.outcome === "rejected" &&
-      (a.reason === "other" || a.reason === "LedgerRejected") &&
-      a.txRef !== undefined &&
-      a.txRef !== "-" &&
-      wonRefs.has(a.txRef)
-    ) {
-      a.reason = "BadInputsUTxO (inferred: input consumed by winner)";
-    }
-  }
+  inferRaceLosses(attempts);
 
   const submitWindowMs = Date.now() - burstStart;
 
@@ -350,12 +330,38 @@ export async function runExperiment(
 }
 
 /**
+ * Infer race losses from experiment data: a rejected tx whose contested input
+ * was consumed by an accepted+included winner lost the race. Used when the
+ * provider hides the ledger's reason (Mesh REJECTED carries no node reason in
+ * its message — verified live, runs #10–#11).
+ */
+export function inferRaceLosses(attempts: Attempt[]): void {
+  const wonRefs = new Set(
+    attempts
+      .filter((a) => a.outcome === "accepted" && a.inclusion.status === "included")
+      .map((a) => a.txRef)
+      .filter((r): r is string => Boolean(r) && r !== "-"),
+  );
+  for (const a of attempts) {
+    if (
+      a.outcome === "rejected" &&
+      (a.reason === "other" || a.reason === "LedgerRejected") &&
+      a.txRef !== undefined &&
+      a.txRef !== "-" &&
+      wonRefs.has(a.txRef)
+    ) {
+      a.reason = "BadInputsUTxO (inferred: input consumed by winner)";
+    }
+  }
+}
+
+/**
  * Waits for a submitted tx to appear on-chain, using both Mesh's onTxConfirmed
  * event and store /txs/{hash} polling. "not-included" means it never appeared
  * within the timeout (silently dropped from the mempool, or still pending) —
  * it does NOT mean the submission failed.
  */
-async function waitInclusion(
+export async function waitInclusion(
   provider: YaciProvider,
   storeUrl: string,
   hash: string,
@@ -384,7 +390,7 @@ async function waitInclusion(
  * Waits for the on-chain effect of the setup tx: `count` UTxOs with exactly
  * `value` lovelace at `address`.
  */
-async function waitForValueUtxos(
+export async function waitForValueUtxos(
   provider: YaciProvider,
   address: string,
   value: bigint,

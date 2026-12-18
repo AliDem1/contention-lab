@@ -32,6 +32,10 @@ export interface LabConfig {
   runs: number;
   /** Output directory for JSON/Markdown reports */
   outDir: string;
+  /** Aiken blueprint (plutus.json) path for script-race mode */
+  fixturePath: string;
+  /** Lovelace per racer wallet in script-race mode (fees + collateral) */
+  racerFunding: string;
 }
 
 export const DEFAULT_CONFIG: LabConfig = {
@@ -48,6 +52,8 @@ export const DEFAULT_CONFIG: LabConfig = {
   settleTimeoutMs: 60_000,
   runs: 1,
   outDir: "reports",
+  fixturePath: "contracts/claim-box/plutus.json",
+  racerFunding: "50000000", // 50 ADA per racer (fees + collateral)
 };
 
 /** Parse a decimal string to bigint; null when invalid. */
@@ -73,6 +79,10 @@ export function validateConfig(cfg: LabConfig): string[] {
   if (targetValue === null) errors.push("--target-value must be a decimal integer (lovelace)");
   const feeExtra = parseBig(cfg.feeExtra);
   if (feeExtra === null) errors.push("--fee-extra must be a decimal integer (lovelace)");
+
+  const racerFunding = parseBig(cfg.racerFunding);
+  if (racerFunding === null) errors.push("--racer-funding must be a decimal integer (lovelace)");
+  else if (racerFunding < 10_000_000n) errors.push("--racer-funding must be >= 10 ADA");
 
   if (targetValue !== null && targetValue < 5_000_000n) {
     errors.push("--target-value must be >= 5 ADA (5000000 lovelace) to leave room for fee + change");
