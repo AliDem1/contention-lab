@@ -34,13 +34,6 @@ jobs:
           set -o pipefail
           timeout 180 npx tsc --noEmit 2>&1 | head -120
 
-      - name: unit tests
-        id: unittests
-        continue-on-error: true
-        run: |
-          set -o pipefail
-          timeout 120 npm test 2>&1 | tee /tmp/unittests.log | tail -40
-
       - name: install yaci-devkit
         id: yaci-install
         continue-on-error: true
@@ -233,6 +226,14 @@ jobs:
           set -o pipefail
           timeout 240 npx tsx src/cli.ts script-race --racers 5 --settle-timeout 15000 --fixture contracts/claim-box-opshin/plutus.json 2>&1 | tee /tmp/scriptrace-opshin.log | tail -50
 
+      - name: unit tests
+        id: unittests
+        if: steps.storehealth.outcome == 'success'
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          timeout 120 npm test 2>&1 | tee /tmp/unittests.log | tail -40
+
       - name: publish results
         if: always()
         env:
@@ -324,11 +325,6 @@ jobs:
             tail -40 /tmp/yaci.log 2>/dev/null || echo "(no yaci log)"
             echo '```'
           } > ci-results.md
-          git config user.name "ci-live-test"
-          git config user.email "ci@live-test.local"
-          git add ci-results.md
-          git commit -m "ci: live-test results run ${{ github.run_id }}"
-          timeout 120 git push -f origin HEAD:ci-results || echo "branch publish failed"
           timeout 60 gh label create ci-results --color c5def5 --description "CI live-test results" 2>/dev/null || true
           # Keep the open-issues list clean: close previous result issues before
           # creating the new one (history stays browsable as closed issues;
