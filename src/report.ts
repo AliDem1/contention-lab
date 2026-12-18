@@ -87,7 +87,7 @@ function toMarkdown(exp: Experiment, s: Summary): string {
   lines.push(`| contention rate | ${(s.contentionRate * 100).toFixed(1)}% |`);
   if (s.latencyMs) {
     lines.push(
-      `| inclusion latency | p50=${Math.round(s.latencyMs.p50)}ms p95=${Math.round(s.latencyMs.p95)}ms max=${s.latencyMs.max}ms (n=${s.latencyMs.n}) |`,
+      `| inclusion latency | p50=${Math.round(s.latencyMs.p50)}ms p95=${Math.round(s.latencyMs.p95)}ms max=${Math.round(s.latencyMs.max)}ms (n=${s.latencyMs.n}) |`,
     );
   }
   lines.push(
@@ -106,7 +106,7 @@ function toMarkdown(exp: Experiment, s: Summary): string {
   lines.push("| racer | target | outcome | reason | raw error | txHash | inclusion | latency ms | block | input ref |");
   lines.push("|---|---|---|---|---|---|---|---|---|---|");
   for (const a of exp.attempts) {
-    const raw = (a.rawError ?? "").replace(/\|/g, "/").replace(/\s+/g, " ").slice(0, 120);
+    const raw = (a.rawError ?? "").replace(/\|/g, "/").replace(/\s+/g, " ").slice(0, 250);
     lines.push(
       `| ${a.racer} | ${a.target} | ${a.outcome} | ${a.reason ?? ""} | ${raw} | ${a.txHash ?? ""} | ${a.inclusion.status} | ${a.inclusion.latencyMs ?? ""} | ${a.inclusion.block ?? ""} | ${a.txRef ?? ""} |`,
     );

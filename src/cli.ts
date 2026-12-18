@@ -104,6 +104,10 @@ for (const mode of ["race", "load"] as const) {
       console.log(`\nreports: ${paths.jsonPath}`);
       console.log(`         ${paths.mdPath}`);
     }
+    // Mesh's onTxConfirmed keeps a WebSocket open after the reports are
+    // written; exit explicitly so the process doesn't hang on the live handle
+    // (verified in CI run #10: steps idled until the timeout wall killed them).
+    process.exit(0);
   });
 }
 
