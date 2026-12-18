@@ -40,6 +40,12 @@ npx tsx src/cli.ts script-race --racers 5 --fixture contracts/claim-box-opshin/p
 
 Reports are written to `reports/` as JSON + Markdown.
 
+```bash
+npx tsx src/cli.ts patterns --racers 5 --batch-outputs 3                  # compare contention patterns
+npx tsx src/cli.ts race --racers 5 --verdict --gate-contention-max 0.9    # gate: exit 1 on regression
+npx tsx src/cli.ts script-race --racers 5 --fixture contracts/auction-box/plutus.json --fixture-kind auction
+```
+
 ## Modes
 
 | Mode | What happens | What you measure |
@@ -64,6 +70,11 @@ Reports are written to `reports/` as JSON + Markdown.
 | `--system-start` | auto | Devnet genesis systemStart (ISO 8601) if auto-resolution fails |
 | `--racer-funding` | 50000000 | script-race: ADA per racer wallet (fees + collateral) |
 | `--fixture` | contracts/claim-box/plutus.json | script-race: Aiken blueprint path |
+
+| `--verdict` / `--gate-*` | off / 0,0,1 | machine-readable PASS/FAIL gate; exit 1 when the gate fails |
+| `--grace-ms` | 3000 | re-probe window that splits queued-but-slow from silently dropped |
+| `--fixture-kind` | claim-box | claim-box (mConStr0) or auction (mConStr1 bid action) |
+| `--batch-outputs` | 3 | payments per tx in the `patterns` batched shape |
 
 ## Finding systemStart
 
