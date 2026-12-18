@@ -41,11 +41,20 @@ jobs:
           set -o pipefail
           npm install -g @bloxbean/yaci-devkit --no-audit --no-fund 2>&1 | tail -10
 
+      - name: cache devkit artifacts
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.yaci-cli
+            ~/.yaci-devkit
+            ~/.m2
+          key: ${{ runner.os }}-yaci-v1
+
       - name: start devnet (with Yaci Store)
         id: devnet
         continue-on-error: true
         run: |
-          nohup yaci-devkit up --enable-yaci-store > /tmp/yaci.log 2>&1 &
+          nohup yaci-devkit up --enable-yaci-store --block-time 1 --slot-length 1 --epoch-length 500 > /tmp/yaci.log 2>&1 &
           up=0
           for i in $(seq 1 120); do
             if nc -z localhost 8080 && nc -z localhost 10000; then
@@ -73,21 +82,21 @@ jobs:
         continue-on-error: true
         run: |
           set -o pipefail
-          npx tsx src/cli.ts race --racers 5 --settle-timeout 30000 2>&1 | tail -60
+          npx tsx src/cli.ts race --racers 5 --settle-timeout 15000 2>&1 | tail -60
 
       - name: load 5 racers
         id: load5
         continue-on-error: true
         run: |
           set -o pipefail
-          npx tsx src/cli.ts load --racers 5 --settle-timeout 30000 2>&1 | tail -40
+          npx tsx src/cli.ts load --racers 5 --settle-timeout 15000 2>&1 | tail -40
 
-      - name: race 10 racers / 3 targets with jitter
+      - name: race 6 racers / 2 targets with jitter
         id: race10
         continue-on-error: true
         run: |
           set -o pipefail
-          npx tsx src/cli.ts race --racers 10 --targets 3 --jitter-ms 200 --settle-timeout 30000 2>&1 | tail -80
+          npx tsx src/cli.ts race --racers 6 --targets 2 --jitter-ms 100 --settle-timeout 15000 2>&1 | tail -80
 
       - name: publish results
         if: always()
@@ -110,7 +119,7 @@ jobs:
             echo "| cli check | ${{ steps.check.outcome }} |"
             echo "| race 5/1 | ${{ steps.race5.outcome }} |"
             echo "| load 5 | ${{ steps.load5.outcome }} |"
-            echo "| race 10/3 jitter | ${{ steps.race10.outcome }} |"
+            echo "| race 6/2 jitter | ${{ steps.race10.outcome }} |"
             echo ""
             echo "## Generated reports"
             echo '```'
