@@ -190,13 +190,13 @@ jobs:
           set -o pipefail
           timeout 180 npx tsx src/cli.ts race --racers 6 --targets 2 --jitter-ms 100 --settle-timeout 15000 2>&1 | tee /tmp/race10.log | tail -80
 
-      - name: script-race 5 racers / 1 claim box
+      - name: script-race 5 racers / 1 claim box (x2 runs)
         id: scriptrace
         if: steps.storehealth.outcome == 'success'
         continue-on-error: true
         run: |
           set -o pipefail
-          timeout 180 npx tsx src/cli.ts script-race --racers 5 --settle-timeout 15000 2>&1 | tee /tmp/scriptrace.log | tail -60
+          timeout 180 npx tsx src/cli.ts script-race --racers 5 --runs 2 --settle-timeout 15000 2>&1 | tee /tmp/scriptrace.log | tail -80
 
       - name: publish results
         if: always()
@@ -223,7 +223,7 @@ jobs:
             echo "| race 5/1 | ${{ steps.race5.outcome }} |"
             echo "| load 5 | ${{ steps.load5.outcome }} |"
             echo "| race 6/2 jitter | ${{ steps.race10.outcome }} |"
-            echo "| script-race 5/1 | ${{ steps.scriptrace.outcome }} |"
+            echo "| script-race 5/1 x2 | ${{ steps.scriptrace.outcome }} |"
             echo ""
             echo "## aiken compile log (tail)"
             echo '```'
@@ -232,7 +232,7 @@ jobs:
             echo ""
             echo "## script-race output (tail)"
             echo '```'
-            tail -40 /tmp/scriptrace.log 2>/dev/null || echo "(no output)"
+            tail -60 /tmp/scriptrace.log 2>/dev/null || echo "(no output)"
             echo '```'
             echo ""
             echo "## cli check output"
