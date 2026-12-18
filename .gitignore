@@ -4,3 +4,5 @@ reports/
 *.log
 .env
 .DS_Store
+contracts/claim-box/build/
+contracts/claim-box/plutus.json

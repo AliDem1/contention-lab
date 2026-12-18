@@ -1,0 +1,62 @@
+/**
+ * Script fixtures: compiled Plutus validators from ANY toolchain.
+ *
+ * The Cardano ledger only sees compiled UPLC scripts, so contention testing is
+ * inherently language-agnostic: Aiken, PluTS, OpShin, Scalus and Marlowe all
+ * emit Plutus scripts. A fixture = compiled script (CIP-57 blueprint or flat
+ * hex) + the datum/redeemer conventions off-chain racers need.
+ *
+ * Phase 2 ships the Aiken claim-box loader; further loaders (PluTS blueprint,
+ * raw flat-script hex) drop in beside it without touching the engine.
+ */
+
+import { readFileSync } from "node:fs";
+import {
+  applyParamsToScript,
+  resolvePlutusScriptAddress,
+  type Data,
+  type PlutusScript,
+} from "@meshsdk/core";
+
+export interface ScriptFixture {
+  name: string;
+  script: PlutusScript;
+  /** Script address on the target network (0 = testnet/devnet). */
+  address: string;
+  /** Data shape boxes are locked with; undefined = datum-less box (V3). */
+  datum?: Data;
+  /** Redeemer every racer uses to spend the box. */
+  redeemer: Data;
+}
+
+interface BlueprintValidator {
+  title?: string;
+  compiledCode?: string;
+}
+
+/**
+ * Loads an Aiken CIP-57 blueprint (plutus.json) as a claim-box fixture:
+ * parameterless script, datum-less boxes, empty-constructor redeemer.
+ * The always-succeeding validator ignores datum and redeemer, so any
+ * well-formed Data pair is accepted by the ledger.
+ */
+export function loadAikenClaimBox(blueprintPath: string, networkId = 0): ScriptFixture {
+  const raw = JSON.parse(readFileSync(blueprintPath, "utf8")) as {
+    validators?: BlueprintValidator[];
+  };
+  const v = raw.validators?.[0];
+  if (!v?.compiledCode) {
+    throw new Error(`No compiled validator found in blueprint: ${blueprintPath}`);
+  }
+  const script: PlutusScript = {
+    code: applyParamsToScript(v.compiledCode, []),
+    version: "V3",
+  };
+  return {
+    name: v.title ?? "claim-box",
+    script,
+    address: resolvePlutusScriptAddress(script, networkId),
+    datum: undefined,
+    redeemer: { alternative: 0, fields: [] }, // mConStr0([])
+  };
+}

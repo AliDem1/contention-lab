@@ -1,12 +1,14 @@
 #!/usr/bin/env node
 /**
- * CLI entry point: check | race | load
+ * CLI entry point: check | race | load | script-race
  */
 
 import { Command } from "commander";
 import { DEFAULT_CONFIG, validateConfig, type LabConfig } from "./config.js";
 import { connectDevnet } from "./devnet.js";
 import { runExperiment } from "./race.js";
+import { runScriptRace } from "./script-race.js";
+import { loadAikenClaimBox } from "./fixtures.js";
 import { summarize } from "./metrics.js";
 import { renderConsole, writeReports } from "./report.js";
 
@@ -31,7 +33,12 @@ function addCommonOptions(cmd: Command): Command {
     .option("--jitter-ms <ms>", "max random stagger before each submission (0 = simultaneous burst)", String(DEFAULT_CONFIG.jitterMs))
     .option("--settle-timeout <ms>", "how long to wait for inclusion", String(DEFAULT_CONFIG.settleTimeoutMs))
     .option("--runs <n>", "repeat the full experiment N times", String(DEFAULT_CONFIG.runs))
-    .option("--out <dir>", "report output directory", DEFAULT_CONFIG.outDir);
+    .option("--out <dir>", "report output directory", DEFAULT_CONFIG.outDir)
+    .option(
+      "--racer-funding <lovelace>",
+      "ADA funding per racer wallet in script-race mode (fees + collateral)",
+      DEFAULT_CONFIG.racerFunding,
+    );
 }
 
 function toConfig(o: Record<string, string | undefined>): LabConfig {
@@ -50,6 +57,8 @@ function toConfig(o: Record<string, string | undefined>): LabConfig {
     settleTimeoutMs: Number(o.settleTimeout),
     runs: Number(o.runs),
     outDir: o.out ?? DEFAULT_CONFIG.outDir,
+    fixturePath: o.fixture ?? DEFAULT_CONFIG.fixturePath,
+    racerFunding: o.racerFunding ?? DEFAULT_CONFIG.racerFunding,
   };
 }
 
@@ -110,6 +119,34 @@ for (const mode of ["race", "load"] as const) {
     process.exit(0);
   });
 }
+
+addCommonOptions(
+  program
+    .command("script-race")
+    .description("Race N independent wallets to claim ONE script UTxO (claim-box fixture)"),
+)
+  .option("--fixture <path>", "Aiken blueprint (plutus.json) path", DEFAULT_CONFIG.fixturePath)
+  .action(async (opts: Record<string, string | undefined>) => {
+    const cfg = toConfig(opts);
+    const errors = validateConfig(cfg);
+    if (errors.length) fail(errors);
+
+    const fixture = loadAikenClaimBox(cfg.fixturePath);
+    console.log(`fixture: ${fixture.name} @ ${fixture.address}`);
+
+    const dev = await connectDevnet(cfg);
+    for (let run = 1; run <= cfg.runs; run++) {
+      console.log(`\n--- run ${run}/${cfg.runs} ---`);
+      const exp = await runScriptRace(cfg, dev, fixture);
+      const s = summarize(exp);
+      console.log(renderConsole(exp, s));
+      const paths = writeReports(exp, s, cfg.outDir);
+      console.log(`\nreports: ${paths.jsonPath}`);
+      console.log(`         ${paths.mdPath}`);
+    }
+    // Same WS-hang guard as race/load.
+    process.exit(0);
+  });
 
 program.parseAsync(process.argv).catch((e: unknown) => {
   console.error(e instanceof Error ? e.message : String(e));
