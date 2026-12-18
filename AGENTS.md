@@ -57,6 +57,7 @@ Fixture compilers (script-race only):
 - Local runs iterate fast; CI runs verify. A change is **done** when CI is green and a local run reproduces the behavior.
 - Docs-only pushes: put `[skip ci]` in the commit message.
 - **Never hand-type file contents into push APIs.** Re-read the file, push, then verify: the pushed blob SHA must equal the local `git hash-object <file>` output. Missing/extra trailing newlines are the usual culprit for silent drift.
+- **Prefer `push_files` for overwrites:** `create_or_update_file` intermittently rejects valid overwrite payloads (5 repros, Dec 2026 — same bytes succeed via `push_files`). On any "invalid JSON" push error, retry through the other tool before rewriting content.
 
 ## Hard-won invariants (break these = broken runs)
 
