@@ -12,7 +12,7 @@ permissions:
 jobs:
   e2e:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
 
@@ -41,15 +41,6 @@ jobs:
           set -o pipefail
           npm install -g @bloxbean/yaci-devkit --no-audit --no-fund 2>&1 | tail -10
 
-      - name: cache devkit artifacts
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.yaci-cli
-            ~/.yaci-devkit
-            ~/.m2
-          key: ${{ runner.os }}-yaci-v1
-
       - name: configure yano-only node mode
         id: nodemode
         continue-on-error: true
@@ -72,16 +63,21 @@ jobs:
         run: |
           nohup yaci-devkit up --enable-yaci-store --block-time 1 --slot-length 1 --epoch-length 500 > /tmp/yaci.log 2>&1 &
           up=0
-          for i in $(seq 1 60); do
+          for i in $(seq 1 36); do
             if nc -z localhost 8080 && nc -z localhost 10000; then
               echo "ports open after ~$((i * 5))s"
               up=1
               break
             fi
+            if ! pgrep -f "yaci" > /dev/null 2>&1; then
+              echo "NO YACI PROCESS RUNNING after ~$((i * 5))s - devnet died early. Log:"
+              tail -80 /tmp/yaci.log
+              exit 1
+            fi
             sleep 5
           done
           if [ "$up" != "1" ]; then
-            echo "DEVNET PROCESS DID NOT OPEN PORTS - last 80 log lines:"
+            echo "PORTS NOT OPEN after 180s - last 80 log lines:"
             tail -80 /tmp/yaci.log
             exit 1
           fi
@@ -92,14 +88,14 @@ jobs:
         run: |
           ok=0
           out=""
-          for i in $(seq 1 90); do
+          for i in $(seq 1 36); do
             out=$(npx tsx src/cli.ts check 2>&1) && { ok=1; break; }
             sleep 5
           done
           echo "$out" > /tmp/check.log
           cat /tmp/check.log
           if [ "$ok" != "1" ]; then
-            echo "CHECK FAILED after ~450s of retries"
+            echo "CHECK FAILED after ~180s of retries"
             echo "--- yaci log tail ---"
             tail -40 /tmp/yaci.log
             exit 1
@@ -110,7 +106,7 @@ jobs:
         continue-on-error: true
         run: |
           {
-            sleep 20
+            sleep 15
             echo "--- raw store probes (BF prefix discovery) ---"
             echo "[GET /api/v1/blocks/latest]"
             curl -s -m 5 http://localhost:8080/api/v1/blocks/latest | head -c 300
