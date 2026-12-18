@@ -43,9 +43,15 @@ interface BlueprintValidator {
  * well-formed Data pair is accepted by the ledger.
  */
 export function loadBlueprintClaimBox(blueprintPath: string, networkId = 0): ScriptFixture {
-  const raw = JSON.parse(readFileSync(blueprintPath, "utf8")) as {
-    validators?: BlueprintValidator[];
-  };
+  let raw: { validators?: BlueprintValidator[] };
+  try {
+    raw = JSON.parse(readFileSync(blueprintPath, "utf8")) as { validators?: BlueprintValidator[] };
+  } catch (e) {
+    throw new Error(
+      `Failed to read blueprint ${blueprintPath}: ${e instanceof Error ? e.message : String(e)}` +
+        " — compile the fixture first (see contracts/*/build or aiken build).",
+    );
+  }
   const v = raw.validators?.[0];
   if (!v?.compiledCode) {
     throw new Error(`No compiled validator found in blueprint: ${blueprintPath}`);
