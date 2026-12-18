@@ -25,3 +25,8 @@ test("non-Error lastError is stringified safely", () => {
   assert.match(m, /after 1 attempt/);
   assert.match(m, /null/);
 });
+
+test("plain-object lastError does not crash", () => {
+  const m = faucetFailureMessage({ status: 500 } as unknown, 2);
+  assert.match(m, /after 2 attempt/);
+});
