@@ -1,11 +1,15 @@
 # contention-lab
 
+[![CI live-test](https://github.com/AliDem1/contention-lab/actions/workflows/live-test.yml/badge.svg)](https://github.com/AliDem1/contention-lab/actions/workflows/live-test.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 UTxO contention & load testing for Cardano devnets.
 
 Measures how Cardano transactions behave when they **collide**: R concurrent builders racing for the same UTxO, rejection taxonomy (`BadInputsUTxO` et al.), silent mempool drops, inclusion latency, and throughput.
 
 - Design, evidence, and verified API facts: [SPEC.md](SPEC.md)
 - Why this exists: UTxO contention is a [P0 gap](https://github.com/IntersectMBO/developer-experience/issues/200) in the Cardano DX audit with no existing open-source tooling (verified Dec 2026).
+- **For AI agents & new contributors:** [AGENTS.md](AGENTS.md) (operating guide + invariants) · [CONTRIBUTING.md](CONTRIBUTING.md) · runnable recipes in [examples/](examples/)
 
 ## Requirements
 
