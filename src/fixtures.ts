@@ -68,3 +68,19 @@ export function loadBlueprintClaimBox(blueprintPath: string, networkId = 0): Scr
     redeemer: { alternative: 0, fields: [] }, // mConStr0([])
   };
 }
+
+/**
+ * Auction-style fixture (feature #6): datum-less box raced with the mConStr1
+ * ("bid") redeemer convention, exercising the loader's datum/redeemer
+ * plumbing on-chain. Value-carrying datums are blocked by Mesh 2.x's Data
+ * union (no Int/Bytes variants) — see SPEC limitations.
+ */
+export function loadBlueprintAuctionBox(blueprintPath: string, networkId = 0): ScriptFixture {
+  const base = loadBlueprintClaimBox(blueprintPath, networkId);
+  return {
+    ...base,
+    name: `${base.name}-auction`,
+    datum: undefined,
+    redeemer: { alternative: 1, fields: [] }, // mConStr1([]) = "bid"
+  };
+}
