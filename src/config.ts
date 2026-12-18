@@ -28,6 +28,9 @@ export interface LabConfig {
   jitterMs: number;
   /** How long (ms) to wait for accepted transactions to be included or dropped */
   settleTimeoutMs: number;
+  /** Extra grace window (ms) to re-probe txs absent at settle end:
+   *  distinguishes queued-but-slow from silently dropped (feature #5) */
+  graceMs: number;
   /** Repeat the whole experiment N times */
   runs: number;
   /** Output directory for JSON/Markdown reports */
@@ -50,6 +53,7 @@ export const DEFAULT_CONFIG: LabConfig = {
   feeExtra: "0",
   jitterMs: 0,
   settleTimeoutMs: 60_000,
+  graceMs: 3_000,
   runs: 1,
   outDir: "reports",
   fixturePath: "contracts/claim-box/plutus.json",

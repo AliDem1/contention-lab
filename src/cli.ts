@@ -34,6 +34,7 @@ function addCommonOptions(cmd: Command): Command {
     .option("--fee-extra <lovelace>", "extra lovelace burned as fee overpayment", DEFAULT_CONFIG.feeExtra)
     .option("--jitter-ms <ms>", "max random stagger before each submission (0 = simultaneous burst)", String(DEFAULT_CONFIG.jitterMs))
     .option("--settle-timeout <ms>", "how long to wait for inclusion", String(DEFAULT_CONFIG.settleTimeoutMs))
+    .option("--grace-ms <ms>", "grace window to re-probe txs absent at settle end (queued-but-slow vs dropped)", String(DEFAULT_CONFIG.graceMs))
     .option("--runs <n>", "repeat the full experiment N times", String(DEFAULT_CONFIG.runs))
     .option("--out <dir>", "report output directory", DEFAULT_CONFIG.outDir)
     .option(
@@ -63,6 +64,7 @@ function toConfig(o: Record<string, string | undefined>): LabConfig {
     feeExtra: o.feeExtra ?? DEFAULT_CONFIG.feeExtra,
     jitterMs: Number(o.jitterMs),
     settleTimeoutMs: Number(o.settleTimeout),
+    graceMs: Number(o.graceMs),
     runs: Number(o.runs),
     outDir: o.out ?? DEFAULT_CONFIG.outDir,
     fixturePath: o.fixture ?? DEFAULT_CONFIG.fixturePath,
