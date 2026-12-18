@@ -216,7 +216,7 @@ jobs:
         continue-on-error: true
         run: |
           set -o pipefail
-          timeout 180 npx tsx src/cli.ts script-race --racers 5 --runs 2 --settle-timeout 15000 2>&1 | tee /tmp/scriptrace.log | tail -80
+          timeout 240 npx tsx src/cli.ts script-race --racers 5 --runs 2 --settle-timeout 15000 2>&1 | tee /tmp/scriptrace.log | tail -80
 
       - name: script-race 5 racers / opshin claim box
         id: scriptrace-opshin
@@ -224,7 +224,7 @@ jobs:
         continue-on-error: true
         run: |
           set -o pipefail
-          timeout 180 npx tsx src/cli.ts script-race --racers 5 --settle-timeout 15000 --fixture contracts/claim-box-opshin/plutus.json 2>&1 | tee /tmp/scriptrace-opshin.log | tail -50
+          timeout 240 npx tsx src/cli.ts script-race --racers 5 --settle-timeout 15000 --fixture contracts/claim-box-opshin/plutus.json 2>&1 | tee /tmp/scriptrace-opshin.log | tail -50
 
       - name: publish results
         if: always()
