@@ -12,7 +12,8 @@
     "race": "tsx src/cli.ts race",
     "load": "tsx src/cli.ts load",
     "script-race": "tsx src/cli.ts script-race",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test tests/*.test.ts"
   },
   "dependencies": {
     "@meshsdk/core": "^2.0.1",
