@@ -197,7 +197,7 @@ export async function runExperiment(
     funder.address,
     targetValue,
     cfg.targets,
-    cfg.settleTimeoutMs,
+    SETUP_EFFECT_TIMEOUT_MS,
   );
 
   // --- Marker addresses (unique per racer, receive-only).
@@ -395,6 +395,15 @@ export async function waitInclusion(
   const details = found === true ? await fetchTxDetails(storeUrl, hash) : found;
   return { status: "included", block: details?.block, latencyMs };
 }
+
+/**
+ * Budget for waiting on setup effects (target UTxOs / script box existing).
+ * Deliberately decoupled from --settle-timeout: settle governs inclusion
+ * tracking during SETTLE, while setup needs a few blocks on any devnet —
+ * conflating the two made small settle values time out setup before the
+ * experiment started (reproduced locally, Dec 2026).
+ */
+export const SETUP_EFFECT_TIMEOUT_MS = 60_000;
 
 /**
  * Waits for the on-chain effect of the setup tx: `count` UTxOs with exactly
