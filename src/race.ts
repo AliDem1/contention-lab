@@ -23,7 +23,7 @@ import {
   lovelaceOf,
   pollUntil,
   sleep,
-  topupAndWait,
+  topupWithRetry,
   utxoRef,
   type DevnetContext,
 } from "./devnet.js";
@@ -91,12 +91,16 @@ function errorMessage(e: unknown): string {
 
 /**
  * Classifies a submission error into known ledger/mempool rejection names.
- * Regex-based on the error text — verify against real Yaci Store payloads (§5.2).
+ * Regex-based on the error text — patterns validated against live Yaci payloads (run #9).
  */
 export function classifyError(e: unknown): string {
   const s = errorMessage(e);
   const patterns: Array<[RegExp, string]> = [
     [/bad\s*inputs?\s*utxo/i, "BadInputsUTxO"],
+    // Yaci/node phrase spent-input rejections as: "All inputs are spent.
+    // Transaction has probably already been included" (verified live, run #9).
+    [/all\s+inputs\s+are\s+spent/i, "BadInputsUTxO"],
+    [/inputs?\s+(are|is)\s+already\s+spent|already\s+been\s+included/i, "BadInputsUTxO"],
     [/outsidevalidityinterval/i, "OutsideValidityIntervalUTxO"],
     [/value\s*not\s*conserved/i, "ValueNotConservedUTxO"],
     [/fee\s*too\s*small/i, "FeeTooSmallUTxO"],
@@ -133,7 +137,7 @@ export async function runExperiment(
 
   // --- Funder ("vault") wallet: owns the target UTxOs.
   const funder = await newTestWallet(provider);
-  await topupAndWait(provider, funder.address, targetValue * BigInt(cfg.targets) + 20_000_000n);
+  await topupWithRetry(provider, funder.address, targetValue * BigInt(cfg.targets) + 20_000_000n);
 
   // --- Create the target UTxOs at the vault address.
   const setupTx = await newBuilder().build(
@@ -171,8 +175,12 @@ export async function runExperiment(
     }
   } else {
     // Load mode: independent wallets, each funded and spending its own UTxOs.
+    // Top-ups are serialized: parallel faucet calls race on the faucet's own
+    // UTxO and fail transiently with "Topup failed" (verified live, run #9).
     const fresh = await Promise.all(Array.from({ length: cfg.racers }, () => newTestWallet(provider)));
-    await Promise.all(fresh.map((tw) => topupAndWait(provider, tw.address, targetValue)));
+    for (const tw of fresh) {
+      await topupWithRetry(provider, tw.address, targetValue);
+    }
     racers.push(...fresh.map((tw) => tw.wallet));
   }
 
