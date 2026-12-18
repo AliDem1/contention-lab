@@ -4,6 +4,23 @@
   "description": "UTxO contention & load testing for Cardano devnets — measure how transactions behave when they collide",
   "type": "module",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/AliDem1/contention-lab.git"
+  },
+  "bugs": {
+    "url": "https://github.com/AliDem1/contention-lab/issues"
+  },
+  "keywords": [
+    "cardano",
+    "utxo",
+    "contention",
+    "load-testing",
+    "devnet",
+    "yaci",
+    "plutus",
+    "blockchain"
+  ],
   "engines": {
     "node": ">=20.8.0"
   },
