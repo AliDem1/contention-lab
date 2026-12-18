@@ -105,7 +105,11 @@ export function errorDetail(e: unknown, depth = 0): string {
         // circular or non-serializable — skip
       }
     }
-    return s.slice(0, 500);
+    // 800 (not 500): the decisive token in Yaci's conflict rejections —
+    // "Mempool admission failed (CONFLICT)" — sits ~char 470 after the Mesh
+    // message + cause-chain prefix; a wider cap keeps classification stable
+    // across Mesh wording tweaks (verified against a live repro, Dec 2026).
+    return s.slice(0, 800);
   }
   if (e === null || e === undefined) return String(e);
   try {
@@ -133,6 +137,12 @@ export function classifyError(e: unknown): string {
     [/fee\s*too\s*small/i, "FeeTooSmallUTxO"],
     [/collateral/i, "CollateralIssue"],
     [/script\s*failure|scriptfailure/i, "ScriptFailure"],
+    // Yaci Store surfaces input-conflict rejections explicitly:
+    // "Mempool admission failed (CONFLICT): regular input ..." (observed on a
+    // local devnet, Dec 2026). That is the mempool's Conflict rejection — the
+    // contested input was already claimed by a competing tx — not a capacity
+    // limit; label it distinctly so reports don't misattribute the cause.
+    [/\(conflict\)|mempool\s+conflict/i, "MempoolConflict"],
     [/mempool|congestion|capacity|too\s*many/i, "MempoolCapacity"],
     // Mesh 2.x REJECTED: the ledger refused and the message carries no reason —
     // the inference pass refines these from experiment data.
