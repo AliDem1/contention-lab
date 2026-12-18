@@ -36,6 +36,9 @@ export interface Inclusion {
   block?: number;
   /** Detection time after submission (approximate by design). */
   latencyMs?: number;
+  /** true when the tx was absent for the whole settle window but landed in a
+   *  later grace re-check (queued-but-slow, not dropped). Feature #5. */
+  late?: boolean;
 }
 
 export interface Attempt {
@@ -314,7 +317,22 @@ export async function runExperiment(
         return { ...base, outcome: "accepted", inclusion: { status: "n/a" }, rawError: "txHash unavailable after submit" };
       }
       const inclusion = await waitInclusion(provider, cfg.storeUrl, r.hash, cfg.settleTimeoutMs);
-      return { ...base, outcome: "accepted", txHash: r.hash, inclusion };
+      // Grace re-check (feature #5): a tx accepted but absent for the whole
+      // settle window may still land in the next block. Without this probe,
+      // late inclusions and silent drops are indistinguishable.
+      let finalInclusion = inclusion;
+      if (inclusion.status === "not-included") {
+        const landed = await pollUntil(
+          async () => (await fetchTxDetails(cfg.storeUrl, r.hash as string)) !== null,
+          cfg.graceMs,
+          500,
+        );
+        if (landed) {
+          const details = await fetchTxDetails(cfg.storeUrl, r.hash as string);
+          finalInclusion = { status: "included", block: details?.block, latencyMs: inclusion.latencyMs, late: true };
+        }
+      }
+      return { ...base, outcome: "accepted", txHash: r.hash, inclusion: finalInclusion };
     }),
   );
 
