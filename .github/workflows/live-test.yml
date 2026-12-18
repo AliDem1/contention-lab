@@ -1,0 +1,127 @@
+name: live-test
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: npm install
+        id: install
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          npm install --no-audit --no-fund 2>&1 | tail -20
+
+      - name: typecheck
+        id: typecheck
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          npx tsc --noEmit 2>&1 | head -80
+
+      - name: install yaci-devkit
+        id: yaci-install
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          npm install -g @bloxbean/yaci-devkit --no-audit --no-fund 2>&1 | tail -10
+
+      - name: start devnet
+        id: devnet
+        continue-on-error: true
+        run: |
+          nohup yaci-devkit up > /tmp/yaci.log 2>&1 &
+          up=0
+          for i in $(seq 1 100); do
+            code=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:8080/api/v1/ 2>/dev/null || true)
+            if [ -n "$code" ] && [ "$code" != "000" ]; then
+              echo "Yaci Store responding after ~$((i * 3))s (HTTP $code)"
+              up=1
+              break
+            fi
+            sleep 3
+          done
+          if [ "$up" != "1" ]; then
+            echo "DEVNET FAILED TO START - last 80 log lines:"
+            tail -80 /tmp/yaci.log
+            exit 1
+          fi
+
+      - name: cli check
+        id: check
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          npx tsx src/cli.ts check 2>&1 | tail -30
+
+      - name: race 5 racers / 1 target
+        id: race5
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          npx tsx src/cli.ts race --racers 5 --settle-timeout 30000 2>&1 | tail -60
+
+      - name: load 5 racers
+        id: load5
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          npx tsx src/cli.ts load --racers 5 --settle-timeout 30000 2>&1 | tail -40
+
+      - name: race 10 racers / 3 targets with jitter
+        id: race10
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          npx tsx src/cli.ts race --racers 10 --targets 3 --jitter-ms 200 --settle-timeout 30000 2>&1 | tail -80
+
+      - name: publish results
+        if: always()
+        run: |
+          {
+            echo "# CI live-test results"
+            echo ""
+            echo "- run_id: ${{ github.run_id }} (attempt ${{ github.run_number }})"
+            echo "- commit: $(echo '${{ github.sha }}' | cut -c1-12)"
+            echo "- date: $(date -u +'%Y-%m-%dT%H:%M:%SZ')"
+            echo ""
+            echo "| phase | outcome |"
+            echo "|---|---|"
+            echo "| npm install | ${{ steps.install.outcome }} |"
+            echo "| typecheck | ${{ steps.typecheck.outcome }} |"
+            echo "| yaci-devkit install | ${{ steps.yaci-install.outcome }} |"
+            echo "| devnet start | ${{ steps.devnet.outcome }} |"
+            echo "| cli check | ${{ steps.check.outcome }} |"
+            echo "| race 5/1 | ${{ steps.race5.outcome }} |"
+            echo "| load 5 | ${{ steps.load5.outcome }} |"
+            echo "| race 10/3 jitter | ${{ steps.race10.outcome }} |"
+            echo ""
+            echo "## Generated reports"
+            echo '```'
+            cat reports/*.md 2>/dev/null || echo "(no reports generated)"
+            echo '```'
+            echo ""
+            echo "## yaci log (last 30 lines)"
+            echo '```'
+            tail -30 /tmp/yaci.log 2>/dev/null || echo "(no yaci log)"
+            echo '```'
+          } > ci-results.md
+          git config user.name "ci-live-test"
+          git config user.email "ci@live-test.local"
+          git add ci-results.md
+          git commit -m "ci: live-test results run ${{ github.run_id }}"
+          git push -f origin HEAD:ci-results
