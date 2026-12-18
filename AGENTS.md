@@ -26,6 +26,7 @@ SPEC.md             source of truth: design + verified facts + results
 ```bash
 npm install
 npm run typecheck                       # MUST be green before any push
+npm test                                # unit tests (node:test; no devnet needed)
 
 # Devnet (Node >= 20.8):
 npm i -g @bloxbean/yaci-devkit
@@ -73,7 +74,8 @@ Fixture compilers (script-race only):
 ## Roadmap (one feature at a time; verify between each)
 
 - [x] F1 — examples + this guide
-- [ ] Test suite for pure functions (`classifyError`, `errorDetail`, metrics) + a CI step
+- [x] Test suite for pure functions (`classifyError` / `errorDetail` / `inferRaceLosses`) + CI step (16th phase)
+- [ ] Extend test suite to metrics aggregation
 - [ ] Pattern comparison (single shared UTxO vs fan-out vs batcher)
 - [ ] Mempool visibility (Ogmios local-tx-monitor: rejected vs silently-dropped vs queued)
 - [ ] CI verdict mode (thresholds + reusable GitHub Action for users' repos)
