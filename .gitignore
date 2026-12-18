@@ -6,3 +6,6 @@ reports/
 .DS_Store
 contracts/claim-box/build/
 contracts/claim-box/plutus.json
+contracts/claim-box-opshin/plutus.json
+contracts/claim-box-opshin/build/
+contracts/claim-box-opshin/__pycache__/

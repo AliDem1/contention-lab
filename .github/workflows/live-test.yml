@@ -60,6 +60,26 @@ jobs:
           head -c 400 contracts/claim-box/plutus.json 2>/dev/null || echo "(plutus.json MISSING)"
           exit $rc
 
+      - name: install opshin (venv)
+        id: opshin-install
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          timeout 240 python3 -m venv /tmp/opshin-venv
+          timeout 300 /tmp/opshin-venv/bin/pip install opshin==0.28.0 2>&1 | tail -3
+          timeout 30 /tmp/opshin-venv/bin/opshin --version 2>&1 | head -2 || true
+
+      - name: compile opshin fixture
+        id: opshin
+        continue-on-error: true
+        run: |
+          rc=0
+          (cd contracts/claim-box-opshin && timeout 300 /tmp/opshin-venv/bin/python build.py > /tmp/opshin-build.log 2>&1) || rc=$?
+          tail -25 /tmp/opshin-build.log
+          echo "--- plutus.json head ---"
+          head -c 400 contracts/claim-box-opshin/plutus.json 2>/dev/null || echo "(plutus.json MISSING)"
+          exit $rc
+
       - name: configure yano-only node mode
         id: nodemode
         continue-on-error: true
@@ -198,6 +218,14 @@ jobs:
           set -o pipefail
           timeout 180 npx tsx src/cli.ts script-race --racers 5 --runs 2 --settle-timeout 15000 2>&1 | tee /tmp/scriptrace.log | tail -80
 
+      - name: script-race 5 racers / opshin claim box
+        id: scriptrace-opshin
+        if: steps.storehealth.outcome == 'success'
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          timeout 180 npx tsx src/cli.ts script-race --racers 5 --settle-timeout 15000 --fixture contracts/claim-box-opshin/plutus.json 2>&1 | tee /tmp/scriptrace-opshin.log | tail -50
+
       - name: publish results
         if: always()
         env:
@@ -217,6 +245,8 @@ jobs:
             echo "| yaci-devkit install | ${{ steps.yaci-install.outcome }} |"
             echo "| aiken install | ${{ steps.aiken-install.outcome }} |"
             echo "| aiken compile | ${{ steps.aiken.outcome }} |"
+            echo "| opshin install | ${{ steps.opshin-install.outcome }} |"
+            echo "| opshin compile | ${{ steps.opshin.outcome }} |"
             echo "| devnet start | ${{ steps.devnet.outcome }} |"
             echo "| cli check | ${{ steps.check.outcome }} |"
             echo "| store health | ${{ steps.storehealth.outcome }} |"
@@ -224,15 +254,26 @@ jobs:
             echo "| load 5 | ${{ steps.load5.outcome }} |"
             echo "| race 6/2 jitter | ${{ steps.race10.outcome }} |"
             echo "| script-race 5/1 x2 | ${{ steps.scriptrace.outcome }} |"
+            echo "| script-race opshin 5/1 | ${{ steps.scriptrace-opshin.outcome }} |"
             echo ""
             echo "## aiken compile log (tail)"
             echo '```'
             tail -30 /tmp/aiken-build.log 2>/dev/null || echo "(no output)"
             echo '```'
             echo ""
+            echo "## opshin compile log (tail)"
+            echo '```'
+            tail -30 /tmp/opshin-build.log 2>/dev/null || echo "(no output)"
+            echo '```'
+            echo ""
             echo "## script-race output (tail)"
             echo '```'
             tail -60 /tmp/scriptrace.log 2>/dev/null || echo "(no output)"
+            echo '```'
+            echo ""
+            echo "## script-race opshin output (tail)"
+            echo '```'
+            tail -40 /tmp/scriptrace-opshin.log 2>/dev/null || echo "(no output)"
             echo '```'
             echo ""
             echo "## cli check output"
