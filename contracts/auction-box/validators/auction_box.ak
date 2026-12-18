@@ -1,16 +1,16 @@
+use aiken/builtin.{unconstr_index}
 use cardano/script_context.{ScriptContext}
 use cardano/transaction.{OutputReference, Transaction}
 
-/// Auction-style claim box (feature #6): datum-less box raced by bidders using
-/// the mConStr1 ("bid") redeemer convention, so the loader's datum/redeemer
-/// plumbing is exercised on-chain. Action-gating inside the validator
-/// (accept only mConStr1) is BLOCKED: this Aiken build fails silently on
-/// Constr patterns (repro: `when redeemer is { Constr {...} -> ... }` exits 1
-/// with no diagnostics; body=True compiles). Tracked as a known limitation in
-/// SPEC; contention measurement is unaffected (single winner either way).
+/// Auction-style claim box (feature #6): only the "bid" action constructor
+/// (mConStr1) is accepted — action-dispatch validation as a real contract
+/// would do. Data is an opaque prelude type in this Aiken generation, so the
+/// constructor index is checked via the builtin unconstr_index (pattern
+/// matching on Constr variants is not available; see SPEC limitations).
+/// Datum-less box; contention among bidders decides the single winner.
 validator auction_box {
-  spend(_datum: Option<Data>, _redeemer: Data, _input: OutputReference, _self: Transaction) {
-    True
+  spend(_datum: Option<Data>, redeemer: Data, _input: OutputReference, _self: Transaction) {
+    unconstr_index(redeemer) == 1
   } else (_ctx: ScriptContext) {
     False
   }
