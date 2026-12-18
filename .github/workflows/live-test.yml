@@ -12,7 +12,7 @@ permissions:
 jobs:
   e2e:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
 
@@ -41,20 +41,19 @@ jobs:
           set -o pipefail
           npm install -g @bloxbean/yaci-devkit --no-audit --no-fund 2>&1 | tail -10
 
-      - name: start devnet
+      - name: start devnet (with Yaci Store)
         id: devnet
         continue-on-error: true
         run: |
-          nohup yaci-devkit up > /tmp/yaci.log 2>&1 &
+          nohup yaci-devkit up --enable-yaci-store > /tmp/yaci.log 2>&1 &
           up=0
-          for i in $(seq 1 100); do
-            code=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:8080/api/v1/ 2>/dev/null || true)
-            if [ -n "$code" ] && [ "$code" != "000" ]; then
-              echo "Yaci Store responding after ~$((i * 3))s (HTTP $code)"
+          for i in $(seq 1 120); do
+            if nc -z localhost 8080 && nc -z localhost 10000; then
+              echo "Yaci Store (:8080) and admin (:10000) responding after ~$((i * 5))s"
               up=1
               break
             fi
-            sleep 3
+            sleep 5
           done
           if [ "$up" != "1" ]; then
             echo "DEVNET FAILED TO START - last 80 log lines:"
@@ -118,9 +117,9 @@ jobs:
             cat reports/*.md 2>/dev/null || echo "(no reports generated)"
             echo '```'
             echo ""
-            echo "## yaci log (last 30 lines)"
+            echo "## yaci log (last 40 lines)"
             echo '```'
-            tail -30 /tmp/yaci.log 2>/dev/null || echo "(no yaci log)"
+            tail -40 /tmp/yaci.log 2>/dev/null || echo "(no yaci log)"
             echo '```'
           } > ci-results.md
           git config user.name "ci-live-test"
