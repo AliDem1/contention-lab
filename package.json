@@ -1,6 +1,6 @@
 {
   "name": "contention-lab",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "UTxO contention & load testing for Cardano devnets — measure how transactions behave when they collide",
   "type": "module",
   "license": "MIT",
