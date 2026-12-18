@@ -165,7 +165,21 @@ export async function topupWithRetry(
       await sleep(1500 * (i + 1));
     }
   }
-  throw lastError instanceof Error ? lastError : new Error(String(lastError));
+  throw new Error(faucetFailureMessage(lastError, attempts));
+}
+
+/**
+ * User-facing message when faucet top-ups keep failing. Exported for tests.
+ * The raw provider error (often a 400-char JSON blob) is truncated so the
+ * actionable part — attempt count, likely cause, reset command — leads.
+ */
+export function faucetFailureMessage(lastError: unknown, attempts: number): string {
+  const base = lastError instanceof Error ? lastError.message : String(lastError);
+  return (
+    `Faucet top-up failed after ${attempts} attempt(s): ${base.slice(0, 200)}. ` +
+    "Usually a depleted faucet pool on a long-lived devnet (or transient contention, retried). " +
+    "Restart the devnet to reset the faucet: yaci-devkit up --overwrite."
+  );
 }
 
 /** Lovelace quantity of a Mesh UTxO (defensive about unit naming). */
