@@ -1,0 +1,26 @@
+{
+  "name": "contention-lab",
+  "version": "0.1.0",
+  "description": "UTxO contention & load testing for Cardano devnets — measure how transactions behave when they collide",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20.8.0"
+  },
+  "scripts": {
+    "check": "tsx src/cli.ts check",
+    "race": "tsx src/cli.ts race",
+    "load": "tsx src/cli.ts load",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@meshsdk/core": "^2.0.1",
+    "bip39": "^3.1.0",
+    "commander": "^12.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.14.0",
+    "tsx": "^4.16.0",
+    "typescript": "^5.5.0"
+  }
+}
