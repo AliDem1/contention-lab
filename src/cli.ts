@@ -12,6 +12,7 @@ import { loadBlueprintClaimBox } from "./fixtures.js";
 import { summarize } from "./metrics.js";
 import { renderConsole, writeReports } from "./report.js";
 import { verdict, type GateThresholds } from "./verdict.js";
+import { comparePatterns, runBatch, writePatternsReport } from "./patterns.js";
 
 const program = new Command();
 program
@@ -175,6 +176,30 @@ addCommonOptions(
     }
     // Same WS-hang guard as race/load.
     process.exit(verdictFail ? 1 : 0);
+  });
+
+addCommonOptions(
+  program
+    .command("patterns")
+    .description("Compare contention patterns: single shared UTxO vs fan-out shards vs batched outputs"),
+)
+  .option("--batch-outputs <k>", "payments carried per batched tx", "3")
+  .action(async (opts: Record<string, string | undefined>) => {
+    const cfg = toConfig(opts);
+    const errors = validateConfig(cfg);
+    if (errors.length) fail(errors);
+    const racers = Math.max(2, Number(opts.racers));
+    const batchOutputs = Math.max(1, Number(opts.batchOutputs));
+    const dev = await connectDevnet(cfg);
+
+    const expA = await runExperiment("race", { ...cfg, racers, targets: 1 }, dev);
+    const expB = await runExperiment("race", { ...cfg, racers, targets: racers }, dev);
+    const expC = await runBatch(cfg, dev, batchOutputs);
+    const rows = comparePatterns(summarize(expA), summarize(expB), summarize(expC), batchOutputs);
+    console.table(rows);
+    const p = writePatternsReport(rows, cfg.outDir);
+    console.log(`\npatterns report: ${p}`);
+    process.exit(0);
   });
 
 program.parseAsync(process.argv).catch((e: unknown) => {
