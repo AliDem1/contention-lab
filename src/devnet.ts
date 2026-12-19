@@ -38,6 +38,21 @@ export async function connectDevnet(cfg: LabConfig): Promise<DevnetContext> {
     ? strippedStore.slice(0, -"/blockfrost".length)
     : `${strippedStore}/blockfrost`;
 
+  // Pre-probe with a plain fetch first: when the store is simply down, Mesh's
+  // internal fallback reports a misleading "XMLHttpRequest is not defined"
+  // that masks the real connection error (observed locally, Dec 2026).
+  // A 404 here still means "reachable" — only a thrown error means down.
+  try {
+    await fetch(strippedStore, { signal: AbortSignal.timeout(5_000) });
+  } catch (e) {
+    throw new Error(
+      `Cannot reach the Yaci Store API at ${cfg.storeUrl} — is the devnet running? ` +
+        `(yaci-devkit up --enable-yaci-store). Connection error: ` +
+        `${e instanceof Error ? e.message : String(e)}. ` +
+        `If your Yaci Store version uses the Blockfrost prefix, try --store-url ${prefixHint}.`,
+    );
+  }
+
   // Health check — any read endpoint will do.
   try {
     await provider.fetchProtocolParameters();
